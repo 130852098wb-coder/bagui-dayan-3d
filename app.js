@@ -5,11 +5,12 @@ import { SparkRenderer, SplatMesh } from "@sparkjsdev/spark";
 const isMobile = /iPhone|iPad|iPod|Android|Mobile|MicroMessenger/i.test(navigator.userAgent) || window.innerWidth < 768;
 const isPortrait = () => window.innerHeight > window.innerWidth;
 
-// Exact measured V5.1 World Labs Atlas 3D landmarks (Y-up, right-handed RUB)
-const STAGE = new THREE.Vector3(-0.024, 0.24, -11.966);
-const CEIL_Y = 11.4;
+// Top-down SPZ-calibrated millimeter-exact 3D landmarks (Y-up, right-handed RUB)
+const STAGE = new THREE.Vector3(-0.04, 0.24, -12.73);
+const STAGE_R = 2.145;
+const CEIL_Y = 11.35;
 
-// Clean bare oblique bridge girder endpoints (ZERO baked glass on V5.1 bridge)
+// Clean bare oblique bridge girder endpoints (ZERO baked glass on bridge)
 const BRIDGE_L = new THREE.Vector3(-2.10, 5.04, -26.05);
 const BRIDGE_R = new THREE.Vector3(4.52, 5.12, -20.52);
 const BRIDGE_TAN = new THREE.Vector3().subVectors(BRIDGE_R, BRIDGE_L).setY(0).normalize();
@@ -21,14 +22,16 @@ const PAV_WIN_NORM = new THREE.Vector3(-0.694, 0, 0.720).normalize();
 const PAV_WIN_W = 2.48;
 const PAV_WIN_H = 1.16;
 
-// Measured real mossy stone-capped hydraulic rock islands around pool & terraces
-// Note: 1 Atlas unit ≈ 2.25m (Stage R=2.12 ≈ 4.8m), so real 1.6m-2.2m hydraulic lift rise = 0.78-1.05 units
-const LIFT_ISLANDS = [
-  { pos: [-3.59, 0.70, -8.20],  r: 0.96, rise: 0.86, phase: 0.0 },
-  { pos: [ 2.97, 0.64, -8.20],  r: 0.90, rise: 0.92, phase: 0.7 },
-  { pos: [-6.52, 1.20, -12.14], r: 0.86, rise: 0.98, phase: 1.4 },
-  { pos: [ 6.38, 1.21, -11.33], r: 0.84, rise: 0.95, phase: 2.1 },
-  { pos: [-5.06, 1.25, -15.01], r: 0.76, rise: 1.04, phase: 2.8 },
+// 8 SPZ-excavated & point-cloud-calibrated mechanical lift pits (6 pool/terrace-rim + 2 mid-audience dining rows)
+const LIFT_PITS = [
+  { id: "FL_Pool",    pos: [-3.72, 0.79,  -8.08], r: 0.90, rise: 0.92, phase: 0.0, kind: "pool" },
+  { id: "FR_Pool",    pos: [ 3.04, 0.76,  -8.02], r: 0.88, rise: 0.94, phase: 0.6, kind: "pool" },
+  { id: "ML_Terrace", pos: [-7.02, 1.20, -10.88], r: 0.88, rise: 0.98, phase: 1.2, kind: "pool" },
+  { id: "MR_Terrace", pos: [ 6.75, 1.14, -10.80], r: 0.86, rise: 0.96, phase: 1.8, kind: "pool" },
+  { id: "BL_Steps",   pos: [-5.75, 1.19, -15.32], r: 0.92, rise: 1.02, phase: 2.4, kind: "pool" },
+  { id: "BR_Cliff",   pos: [ 6.68, 1.24, -14.72], r: 0.90, rise: 1.00, phase: 3.0, kind: "pool" },
+  { id: "AUD_SW",     pos: [-4.88, 1.00,  -5.35], r: 0.82, rise: 1.06, phase: 3.6, kind: "audience" },
+  { id: "AUD_SE",     pos: [ 4.84, 0.87,  -5.30], r: 0.82, rise: 1.06, phase: 4.2, kind: "audience" },
 ];
 
 // South Direction-A 3-layer celadon mountain scrims & central limestone cleft
@@ -41,11 +44,11 @@ const CLEFT_POS = new THREE.Vector3(0.0, 5.35, 2.55);
 function getPreset(name) {
   const p = isPortrait();
   const map = {
-    front:    { pos: new THREE.Vector3(0.0, p ? 3.55 : 3.35, p ? 0.45 : -0.35), target: new THREE.Vector3(0.0, 3.35, -12.0) },
-    bridge:   { pos: new THREE.Vector3(-3.0, 5.35, p ? -11.4 : -13.2), target: new THREE.Vector3(1.25, 5.65, -23.1) },
+    front:    { pos: new THREE.Vector3(0.0, p ? 3.55 : 3.35, p ? 0.45 : -0.35), target: new THREE.Vector3(-0.04, 3.65, -12.73) },
+    bridge:   { pos: new THREE.Vector3(-3.2, 4.95, p ? -11.2 : -12.8), target: new THREE.Vector3(1.25, 4.65, -23.1) },
     pavilion: { pos: new THREE.Vector3(1.6, 7.6, p ? -11.0 : -12.4),   target: new THREE.Vector3(8.5, 9.2, -20.4) },
     south:    { pos: new THREE.Vector3(p ? -3.4 : 0.0, p ? 4.45 : 4.25, p ? -17.6 : -16.8), target: new THREE.Vector3(p ? 2.4 : 0.0, 5.5, p ? 0.6 : 2.5) },
-    seat:     { pos: new THREE.Vector3(-6.4, 2.65, -5.8), target: new THREE.Vector3(0.6, 3.45, -15.2) },
+    seat:     { pos: new THREE.Vector3(-6.4, 2.75, -5.8), target: new THREE.Vector3(0.4, 3.8, -14.5) },
   };
   return map[name] || map.front;
 }
@@ -94,24 +97,24 @@ controls.rotateSpeed = isMobile ? 0.62 : 0.72;
 controls.zoomSpeed = 0.75;
 controls.enablePan = false;
 controls.minDistance = 2.6;
-controls.maxDistance = 13.8;
-controls.minPolarAngle = 0.25;
+controls.maxDistance = 14.2;
+controls.minPolarAngle = 0.12;
 controls.maxPolarAngle = Math.PI * 0.62;
 controls.target.copy(initCam.target);
 controls.update();
 
-scene.add(new THREE.AmbientLight(0xa8cfc9, 1.25));
-scene.add(new THREE.HemisphereLight(0x9be2d8, 0x2c3b28, 0.95));
-const keyLight = new THREE.DirectionalLight(0xffe2b4, 1.65);
+scene.add(new THREE.AmbientLight(0xd4dae0, 1.05));
+scene.add(new THREE.HemisphereLight(0xd8e0e8, 0x22262c, 0.85));
+const keyLight = new THREE.DirectionalLight(0xffe6c0, 1.55);
 keyLight.position.set(3, 14, -6);
 scene.add(keyLight);
-const fillLight = new THREE.DirectionalLight(0x5ae0d0, 1.15);
+const fillLight = new THREE.DirectionalLight(0xa4c4d6, 0.78);
 fillLight.position.set(-6, 7, -14);
 scene.add(fillLight);
 
 let splatLoaded = false;
 const splats = new SplatMesh({
-  url: "./assets/scene.spz?v=51",
+  url: "./assets/scene.spz?v=52",
   lod: true,
   onProgress: (ev) => {
     if (!ev) return;
@@ -140,20 +143,20 @@ const splats = new SplatMesh({
 });
 scene.add(splats);
 
-// === 1. Circular Projection Gauze (圆形纱幕平滑下降 / 收束) ===
+// === 1. Exact 0-Offset Circular Projection Gauze (圆形纱幕：正顶标定 0 偏心贴合主圆台金边) ===
 function createGauzeSystem() {
   const group = new THREE.Group();
-  const radius = 2.12;
+  const radius = STAGE_R;
   const maxDrop = CEIL_Y - (STAGE.y + 0.08);
 
-  const trackMat = new THREE.MeshStandardMaterial({ color: 0x1e2524, metalness: 0.78, roughness: 0.32 });
-  const topRing = new THREE.Mesh(new THREE.TorusGeometry(radius + 0.06, 0.065, 12, 72), trackMat);
+  const trackMat = new THREE.MeshStandardMaterial({ color: 0x263032, metalness: 0.42, roughness: 0.36 });
+  const topRing = new THREE.Mesh(new THREE.TorusGeometry(radius + 0.05, 0.055, 12, 72), trackMat);
   topRing.rotation.x = Math.PI / 2;
   topRing.position.set(STAGE.x, CEIL_Y, STAGE.z);
   group.add(topRing);
 
   const botRingMat = new THREE.MeshBasicMaterial({ color: 0xf6cf80, transparent: true, opacity: 0.0, depthWrite: false });
-  const botRing = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.042, 12, 72), botRingMat);
+  const botRing = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.036, 12, 72), botRingMat);
   botRing.rotation.x = Math.PI / 2;
   botRing.position.set(STAGE.x, CEIL_Y - 0.12, STAGE.z);
   botRing.renderOrder = 21;
@@ -168,7 +171,7 @@ function createGauzeSystem() {
       uniform float uTime; uniform float uProgress;
       void main() {
         vUv = uv; vec3 p = position;
-        float sway = sin(uv.x * 18.8495 + uTime * 1.35) * 0.038 * (1.0 - uv.y) * uProgress;
+        float sway = sin(uv.x * 18.8495 + uTime * 1.35) * 0.032 * (1.0 - uv.y) * uProgress;
         p.x += normal.x * sway; p.z += normal.z * sway;
         vec4 wp = modelMatrix * vec4(p, 1.0);
         vPosW = wp.xyz; vNormalW = normalize(mat3(modelMatrix) * normal);
@@ -248,9 +251,124 @@ function createGauzeSystem() {
   };
 }
 
-// === 2. Authentic Stage Transparent LED Ice-Screens + 5 Under-Bridge Robotic Arms ===
-// Real physical structure: ultra-slim matte-black aluminum perimeter frame + compact bottom power bar +
-// horizontal 1.0mm black side-emitting LED light bars with ~78% open air transparency (ZERO blue frosted glass!).
+// === 2. Central Circular CNC Aerial Wire Rig (中央环形威亚：1:1 对标《泉城欧乐堡-大河上下》8 点螺旋威亚结构) ===
+function createCircularWireSystem() {
+  const root = new THREE.Group();
+  root.position.set(STAGE.x, 0, STAGE.z);
+  const ringY = CEIL_Y - 0.22;
+  const rIn = 2.65;
+  const rTrack = 2.90;
+  const rOut = 3.16;
+
+  const trussMat = new THREE.MeshStandardMaterial({ color: 0x2c363b, metalness: 0.48, roughness: 0.36 });
+  const fasciaMat = new THREE.MeshStandardMaterial({ color: 0x526064, metalness: 0.32, roughness: 0.45 });
+  const trolleyMat = new THREE.MeshStandardMaterial({
+    color: 0x38464c, metalness: 0.45, roughness: 0.32, emissive: 0x0b2224, emissiveIntensity: 0.4,
+  });
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: 0xe6b556, metalness: 0.48, roughness: 0.26, emissive: 0x624008, emissiveIntensity: 0.7,
+  });
+  const cableMat = new THREE.MeshBasicMaterial({
+    color: 0xdcf4ff, transparent: true, opacity: 0.72, depthWrite: false,
+  });
+
+  // Concentric circular open-lattice box truss ring + 16 radial bracing spokes (cleanly outside R=2.145 gauze!)
+  const ringGroup = new THREE.Group();
+  ringGroup.position.y = ringY;
+  for (const r of [rIn, rTrack, rOut]) {
+    const t = new THREE.Mesh(new THREE.TorusGeometry(r, r === rTrack ? 0.052 : 0.036, 10, 72), r === rOut ? fasciaMat : trussMat);
+    t.rotation.x = Math.PI / 2;
+    ringGroup.add(t);
+  }
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * Math.PI * 2;
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(rOut - rIn, 0.045, 0.045), trussMat);
+    spoke.position.set(Math.cos(a) * rTrack, 0, Math.sin(a) * rTrack);
+    spoke.rotation.y = -a;
+    ringGroup.add(spoke);
+    // Radial hoist motor housing bay
+    const bay = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.16), trussMat);
+    bay.position.set(Math.cos(a) * (rOut + 0.06), 0.04, Math.sin(a) * (rOut + 0.06));
+    bay.rotation.y = -a;
+    ringGroup.add(bay);
+  }
+  root.add(ringGroup);
+
+  // 8 synchronized orbiting CNC hoist trolleys + 8 vertical parallel steel wires + gold swivel shrouds + aerial harnesses
+  const flyers = [];
+  const wireGeo = new THREE.CylinderGeometry(0.011, 0.011, 1.0, 6);
+  wireGeo.translate(0, -0.5, 0);
+  const shroudGeo = new THREE.ConeGeometry(0.045, 0.24, 10);
+  const harnessGeo = new THREE.TorusGeometry(0.18, 0.032, 10, 24);
+
+  for (let i = 0; i < 8; i++) {
+    const trolley = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.18), trolleyMat);
+    trolley.position.y = ringY - 0.08;
+    root.add(trolley);
+
+    const wire = new THREE.Mesh(wireGeo, cableMat);
+    wire.position.y = ringY - 0.12;
+    wire.renderOrder = 18;
+    wire.visible = false;
+    root.add(wire);
+
+    const rigPoint = new THREE.Group();
+    const shroud = new THREE.Mesh(shroudGeo, goldMat);
+    shroud.position.y = 0.14;
+    rigPoint.add(shroud);
+    const harness = new THREE.Mesh(harnessGeo, goldMat);
+    harness.rotation.x = Math.PI * 0.35;
+    rigPoint.add(harness);
+    // Subtle warm aerial pin-spot glow + short flowing silk-ribbon indicator on each flying point (1:1《大河上下》clean 8-wire helix, ZERO sci-fi wire loop!)
+    const halo = new THREE.Mesh(
+      new THREE.SphereGeometry(0.085, 10, 10),
+      new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    halo.renderOrder = 19;
+    rigPoint.add(halo);
+    rigPoint.visible = false;
+    root.add(rigPoint);
+
+    flyers.push({ i, trolley, wire, rigPoint });
+  }
+
+  scene.add(root);
+  return {
+    update(p, t) {
+      const active = p > 0.01;
+      cableMat.opacity = p * 0.82;
+      const spin = t * 0.42;
+
+      for (const f of flyers) {
+        const frac = f.i / 8.0;
+        const ang = spin + frac * Math.PI * 2;
+        const x = Math.cos(ang) * rTrack;
+        const z = Math.sin(ang) * rTrack;
+        f.trolley.position.set(x, ringY - 0.08, z);
+        f.trolley.rotation.y = -ang;
+
+        f.wire.visible = active;
+        f.rigPoint.visible = active;
+        if (!active) continue;
+
+        // Rotating descending-to-ascending 3D helix matching《大河上下》: 8 flyers spaced smoothly from Y=1.9 to Y=8.6
+        const helixWave = 0.5 + 0.5 * Math.sin(frac * Math.PI * 2 - t * 0.55);
+        const dropLen = p * (1.8 + helixWave * 7.2);
+        const yPoint = Math.max(1.65, ringY - 0.12 - dropLen);
+        const actualLen = Math.max(0.15, (ringY - 0.12) - yPoint);
+
+        f.wire.position.set(x, ringY - 0.12, z);
+        f.wire.scale.set(1, actualLen, 1);
+
+        f.rigPoint.position.set(x, yPoint, z);
+        f.rigPoint.rotation.y = -ang + Math.PI * 0.5;
+        f.rigPoint.rotation.z = Math.sin(t * 1.1 + f.i * 0.9) * 0.32;
+      }
+    },
+  };
+}
+
+// === 3. Authentic Stage Transparent LED Ice-Screens + 5 Under-Bridge Robotic Arms (桥上＋桥下双空间展阵) ===
 function createTrueIceScreenSystem() {
   const root = new THREE.Group();
   const frameMat = new THREE.MeshStandardMaterial({ color: 0x2c393e, metalness: 0.35, roughness: 0.42 });
@@ -260,7 +378,7 @@ function createTrueIceScreenSystem() {
   });
   const baseYaw = Math.atan2(BRIDGE_FRONT.x, BRIDGE_FRONT.z);
   const screenW = 1.44;
-  const screenH = 2.32;
+  const screenH = 2.26;
   const units = [];
 
   for (let i = 0; i < 5; i++) {
@@ -272,7 +390,6 @@ function createTrueIceScreenSystem() {
     unitGroup.position.copy(anchorPos);
     unitGroup.rotation.y = baseYaw;
 
-    // Under-bridge motorized rail mount + servo base
     const baseMount = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.28), armMat);
     unitGroup.add(baseMount);
     const shoulder = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.20, 14), servoMat);
@@ -280,7 +397,6 @@ function createTrueIceScreenSystem() {
     shoulder.position.y = -0.09;
     unitGroup.add(shoulder);
 
-    // 2-segment industrial robotic arm reaching out to the bottom power bar of the Ice-LED screen
     const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.082, 1.0), armMat);
     upperArm.geometry.translate(0, 0, 0.5);
     unitGroup.add(upperArm);
@@ -293,12 +409,11 @@ function createTrueIceScreenSystem() {
     foreArm.geometry.translate(0, 0, 0.5);
     unitGroup.add(foreArm);
 
-    // Screen assembly pivoted cleanly at its BOTTOM power/receiver control bar (where the wrist attaches!)
+    // Pivot panelHolder at the MID-BACK or BOTTOM power bar so screens can reach BOTH high above AND cleanly below bridge!
     const panelHolder = new THREE.Group();
     const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.12, 12), servoMat);
     panelHolder.add(wrist);
 
-    // Sleek bottom power/receiver housing bar (0.085m) + ultra-slim 0.022m perimeter frame (NO center crossbar!)
     const powerBar = new THREE.Mesh(new THREE.BoxGeometry(screenW, 0.085, 0.060), frameMat);
     powerBar.position.y = 0.065;
     panelHolder.add(powerBar);
@@ -312,51 +427,37 @@ function createTrueIceScreenSystem() {
     rightBar.position.set(screenW * 0.5 - 0.011, 0.11 + screenH * 0.5, 0);
     panelHolder.add(rightBar);
 
-    // Horizontal thin black PCB micro-LED louver strip array: ~80% open air when off, vivid floating LED pixels when on!
     const iceUniforms = { uTime: { value: 0 }, uActive: { value: 0 }, uIndex: { value: i / 4.0 } };
     const iceMat = new THREE.ShaderMaterial({
       uniforms: iceUniforms,
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.NormalBlending,
       vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
       fragmentShader: `
-        varying vec2 vUv;
-        uniform float uTime;
-        uniform float uActive;
-        uniform float uIndex;
+        varying vec2 vUv; uniform float uTime; uniform float uActive; uniform float uIndex;
         void main() {
-          // 30 razor-thin horizontal black PCB LED strips + micro optical bloom when lit
           float rowF = fract(vUv.y * 30.0);
           float barCore = smoothstep(0.39, 0.44, rowF) * smoothstep(0.61, 0.56, rowF);
           float barBloom = exp(-pow((rowF - 0.5) * 4.2, 2.0));
-
-          // Discrete micro-LED pixels along each horizontal strip
           float colF = fract(vUv.x * 54.0);
           float ledDot = smoothstep(0.12, 0.34, colF) * smoothstep(0.88, 0.66, colF);
-
-          // Synchronized continuous Guilin emerald karst mountains + golden water ribbons across all 5 panels
           float gx = uIndex * 0.78 + vUv.x * 0.22;
           float ridge1 = 0.30 + 0.18 * sin(gx * 7.2 + uTime * 0.75) + 0.07 * cos(gx * 15.0 - uTime * 0.5);
           float ridge2 = 0.54 + 0.14 * sin(gx * 10.5 - uTime * 0.62) + 0.05 * sin(gx * 21.0);
           float ribbon = 0.76 + 0.10 * sin(gx * 9.0 + uTime * 1.15);
-
           float mFill = smoothstep(ridge1 + 0.04, ridge1 - 0.02, vUv.y);
           float line1 = exp(-abs(vUv.y - ridge1) * 24.0);
           float line2 = exp(-abs(vUv.y - ridge2) * 20.0);
           float goldRib = exp(-abs(vUv.y - ribbon) * 20.0);
           float sparkle = pow(max(0.0, sin(gx * 44.0 + uTime * 2.8) * cos(vUv.y * 30.0 - uTime * 1.6)), 5.0);
-
           float contentEnergy = clamp(mFill * 0.78 + line1 + line2 + goldRib + sparkle, 0.0, 1.0);
-          // Rich saturated emerald-teal & gold contrast that reads vividly even over bright white waterfall
           vec3 pcbOff = vec3(0.07, 0.10, 0.12);
           vec3 ledColor = mix(vec3(0.02, 0.24, 0.30), vec3(0.05, 0.74, 0.68), mFill);
           ledColor += vec3(0.18, 0.96, 0.92) * (line1 * 1.15 + line2 * 0.90);
           ledColor += vec3(1.0, 0.78, 0.22) * (goldRib * 1.35 + sparkle * 1.45);
-
           float mask = max(barCore, barBloom * contentEnergy * uActive * 0.75);
           if (mask < 0.02) discard;
-
           vec3 finalRgb = mix(pcbOff, ledColor * (0.72 + 0.45 * ledDot), uActive * (0.20 + 0.80 * contentEnergy));
-          float alphaOff = barCore * 0.19; // ~85% invisible over waterfall when LEDs are off
+          float alphaOff = barCore * 0.19;
           float alphaOn = clamp(barCore * 0.22 + mask * contentEnergy * 0.88, 0.0, 0.94);
           gl_FragColor = vec4(finalRgb, mix(alphaOff, alphaOn, uActive));
         }
@@ -375,22 +476,27 @@ function createTrueIceScreenSystem() {
   scene.add(root);
   const zAxis = new THREE.Vector3(0, 0, 1);
   const segDir = new THREE.Vector3();
-  const origin = new THREE.Vector3(0, -0.10, 0);
+  const origin = new THREE.Vector3(0, -0.09, 0);
 
   return {
     update(p, t) {
       for (const u of units) {
         u.iceUniforms.uTime.value = t;
         u.iceUniforms.uActive.value = p;
-        const centerDist = Math.abs(u.i - 2);
-        const waveY = Math.sin(t * 1.0 + u.i * 1.15) * 0.52 * p;
-        const waveZ = Math.cos(t * 0.78 + u.i * 0.95) * 0.45 * p;
+        const isLower = (u.i === 1 || u.i === 3); // Alternating panels flip 180 deg & hang cleanly BELOW bridge over the emerald pool!
+        const waveY = Math.sin(t * 0.72 + u.i * 1.35) * 0.42 * p;
+        const waveZ = Math.cos(t * 0.65 + u.i * 0.95) * 0.30 * p;
 
-        // Stowed (p=0): clean aligned transparent LED screen row right along the bare bridge (ZERO double ghosting!)
-        // Active (p=1): 5 under-bridge robotic arms swing THE SAME 5 SCREENS forward & up in kinetic 3D choreography!
-        const targetZ = 0.16 + p * (2.25 + centerDist * 0.34) + waveZ;
-        const targetY = 0.54 + p * (0.65 - centerDist * 0.25) + waveY;
-        const elbowPos = new THREE.Vector3(0, -0.35 - 0.28 * p + targetY * 0.32, targetZ * 0.46 + 0.25);
+        // Above-bridge & below-bridge full spatial envelope:
+        // Panels 0,2,4 rise ABOVE bridge held by bottom bar; panels 1,3 roll wrist 180 deg and hang BELOW bridge held cleanly by TOP bar (ZERO arm crossing the LED face!)
+        const activeY = isLower ? -0.42 : 0.95;
+        const targetY = 0.52 * (1 - p) + activeY * p + waveY;
+        const targetZ = 0.16 + p * (isLower ? 1.55 : 2.35) + waveZ;
+        const elbowPos = new THREE.Vector3(
+          0,
+          isLower ? (-0.28 * p + targetY * 0.45) : (-0.32 * p + targetY * 0.35),
+          targetZ * 0.48 + 0.18
+        );
         const wristPos = new THREE.Vector3(0, targetY, targetZ);
 
         u.upperArm.position.copy(origin);
@@ -406,153 +512,192 @@ function createTrueIceScreenSystem() {
         u.foreArm.scale.set(1, 1, Math.max(0.15, segDir.length()));
 
         u.panelHolder.position.copy(wristPos);
-        u.panelHolder.rotation.y = (u.i - 2) * -0.14 * p;
-        u.panelHolder.rotation.x = Math.sin(t * 0.75 + u.i) * 0.08 * p - 0.04 * p;
+        u.panelHolder.rotation.z = isLower ? Math.PI * p : 0;
+        u.panelHolder.rotation.y = (u.i - 2) * -0.13 * p;
+        u.panelHolder.rotation.x = (isLower ? 0.06 : -0.05) * p + Math.sin(t * 0.7 + u.i) * 0.04 * p;
       }
     },
   };
 }
 
-// === 3. Organic Mossy Rock-Island Hydraulic Lifts (席间升台：青苔原石液压升降岛) ===
-function makeProceduralLiftTextures() {
-  // Realistic dark slate stone tile texture matching the real theater main stage & island caps
+// === 4. Realistic Anthracite-Slate + 3-Stage Telescoping Hydraulic + X-Scissor Stage Lifts (8座暗钢液压剪叉青石升台) ===
+function makeSlateTileTex() {
   const sc = document.createElement("canvas");
   sc.width = sc.height = 256;
-  const sctx = sc.getContext("2d");
-  sctx.fillStyle = "#485154";
-  sctx.fillRect(0, 0, 256, 256);
+  const ctx = sc.getContext("2d");
+  ctx.fillStyle = "#2b3036";
+  ctx.fillRect(0, 0, 256, 256);
   for (let y = 0; y < 256; y += 32) {
     for (let x = 0; x < 256; x += 32) {
-      const v = 58 + Math.floor(Math.random() * 24);
-      sctx.fillStyle = `rgb(${v},${v + 5},${v + 7})`;
-      sctx.fillRect(x + 1, y + 1, 30, 30);
+      const v = 64 + Math.floor(Math.random() * 24);
+      ctx.fillStyle = `rgb(${v + 2},${v + 1},${v})`;
+      ctx.fillRect(x + 1, y + 1, 30, 30);
     }
   }
-  const slateTex = new THREE.CanvasTexture(sc);
-  slateTex.colorSpace = THREE.SRGBColorSpace;
-
-  // Lush mossy karst limestone edge texture matching the real terraced moss in the hall
-  const mc = document.createElement("canvas");
-  mc.width = mc.height = 256;
-  const mctx = mc.getContext("2d");
-  mctx.fillStyle = "#3b562a";
-  mctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 1400; i++) {
-    const x = Math.random() * 256, y = Math.random() * 256, r = 2 + Math.random() * 7;
-    const isRock = y > 165 && Math.random() > 0.35;
-    mctx.fillStyle = isRock ? `rgba(${68 + (i % 25)},${72 + (i % 20)},${66 + (i % 20)},0.65)`
-                            : `rgba(${54 + (i % 45)},${88 + (i % 55)},${30 + (i % 24)},0.70)`;
-    mctx.beginPath(); mctx.arc(x, y, r, 0, Math.PI * 2); mctx.fill();
-  }
-  const mossTex = new THREE.CanvasTexture(mc);
-  mossTex.colorSpace = THREE.SRGBColorSpace;
-  return { slateTex, mossTex };
+  const tex = new THREE.CanvasTexture(sc);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
-function createRockLiftsSystem() {
+function createScissorLiftsSystem() {
   const group = new THREE.Group();
-  const { slateTex, mossTex } = makeProceduralLiftTextures();
-  const slateMat = new THREE.MeshStandardMaterial({ map: slateTex, roughness: 0.68, metalness: 0.12 });
-  const mossMat = new THREE.MeshStandardMaterial({ map: mossTex, roughness: 0.90, metalness: 0.04 });
-  const steelMat = new THREE.MeshStandardMaterial({ color: 0x38454a, metalness: 0.36, roughness: 0.40 });
-  const pistonMat = new THREE.MeshStandardMaterial({
-    color: 0xb89658, metalness: 0.48, roughness: 0.28, emissive: 0x3b2608, emissiveIntensity: 0.45,
+  const slateMat = new THREE.MeshStandardMaterial({ map: makeSlateTileTex(), roughness: 0.74, metalness: 0.10 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0x22272e, roughness: 0.48, metalness: 0.36 });
+  const collarMat = new THREE.MeshStandardMaterial({ color: 0x2a3036, roughness: 0.60, metalness: 0.28 });
+  const pitWallMat = new THREE.MeshStandardMaterial({ color: 0x0b0e12, roughness: 0.90, metalness: 0.18, side: THREE.DoubleSide });
+  const pitFloorMat = new THREE.MeshStandardMaterial({ color: 0x07090c, roughness: 0.94, metalness: 0.12 });
+  const railMat = new THREE.MeshStandardMaterial({ color: 0x38414c, roughness: 0.42, metalness: 0.44 });
+  const colOuterMat = new THREE.MeshStandardMaterial({ color: 0x252a32, metalness: 0.44, roughness: 0.38 });
+  const colInnerMat = new THREE.MeshStandardMaterial({ color: 0x3b424d, metalness: 0.48, roughness: 0.32 });
+  const scissorMat = new THREE.MeshStandardMaterial({ color: 0x2f353e, metalness: 0.44, roughness: 0.36 });
+  const pinMat = new THREE.MeshStandardMaterial({ color: 0x8e96a0, metalness: 0.50, roughness: 0.28 });
+  const ledMat = new THREE.MeshBasicMaterial({
+    color: 0xf4c870, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false,
   });
-  const rimGlowMat = new THREE.MeshBasicMaterial({
-    color: 0xf4c468, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false,
-  });
-  const underGlowMat = new THREE.MeshBasicMaterial({
-    color: 0x52d4bc, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false,
+  const pitGlowMat = new THREE.MeshBasicMaterial({
+    color: 0xd8a856, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false,
   });
 
-  const lifts = LIFT_ISLANDS.map((cfg) => {
+  const PIT_DEPTH = 0.88;
+
+  const lifts = LIFT_PITS.map((cfg) => {
     const unit = new THREE.Group();
     unit.position.set(cfg.pos[0], cfg.pos[1], cfg.pos[2]);
 
-    // Ribbed telescoping satin-steel hydraulic pedestal + bronze actuator ring + subtle teal mechanical glow
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(cfg.r * 0.28, cfg.r * 0.34, 1.0, 16), steelMat);
-    shaft.geometry.translate(0, 0.5, 0);
-    unit.add(shaft);
+    // 1) PERMANENT recessed dark mechanical stage-lift pit housing seated flush inside the excavated SPZ cylinder!
+    const collarOut = cfg.kind === "audience" ? cfg.r + 0.18 : cfg.r + 0.15;
+    const collarShape = new THREE.Shape();
+    collarShape.absarc(0, 0, collarOut, 0, Math.PI * 2, false);
+    const holePath = new THREE.Path();
+    holePath.absarc(0, 0, cfg.r * 0.97, 0, Math.PI * 2, true);
+    collarShape.holes.push(holePath);
+    const collarDepth = cfg.kind === "audience" ? 0.24 : 0.12;
+    const collarGeo = new THREE.ExtrudeGeometry(collarShape, { depth: collarDepth, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 2, curveSegments: 32 });
+    collarGeo.rotateX(Math.PI / 2);
+    const collar = new THREE.Mesh(collarGeo, collarMat);
+    collar.position.y = 0.05;
+    unit.add(collar);
 
-    const innerCol = new THREE.Mesh(new THREE.CylinderGeometry(cfg.r * 0.17, cfg.r * 0.19, 1.0, 16), pistonMat);
-    innerCol.geometry.translate(0, 0.5, 0);
-    unit.add(innerCol);
+    // Deep opaque dark mechanical pit shaft wall + bottom floor (ZERO see-through void, ZERO old stone pad!)
+    const pitShaft = new THREE.Mesh(new THREE.CylinderGeometry(cfg.r * 0.98, cfg.r * 0.98, PIT_DEPTH, 32, 1, true), pitWallMat);
+    pitShaft.position.y = -PIT_DEPTH * 0.5;
+    unit.add(pitShaft);
 
-    const glowRing = new THREE.Mesh(new THREE.CylinderGeometry(cfg.r * 0.32, cfg.r * 0.36, 0.08, 20, 1, true), underGlowMat);
-    glowRing.position.y = 0.08;
-    glowRing.renderOrder = 15;
-    unit.add(glowRing);
+    const pitFloor = new THREE.Mesh(new THREE.CylinderGeometry(cfg.r * 0.99, cfg.r * 0.99, 0.06, 28), pitFloorMat);
+    pitFloor.position.y = -PIT_DEPTH;
+    unit.add(pitFloor);
 
-    // Sculpted organic mossy-stone rising platform cap
-    const cap = new THREE.Group();
-    const mossRimGeo = new THREE.CylinderGeometry(cfg.r * 1.03, cfg.r * 1.09, 0.20, 12);
-    const posAttr = mossRimGeo.attributes.position;
-    for (let k = 0; k < posAttr.count; k++) {
-      const vx = posAttr.getX(k), vz = posAttr.getZ(k);
-      const ang = Math.atan2(vz, vx);
-      const wobble = 1.0 + 0.065 * Math.sin(ang * 3.0 + cfg.phase) + 0.035 * Math.cos(ang * 5.0);
-      posAttr.setX(k, vx * wobble);
-      posAttr.setZ(k, vz * wobble);
+    // 4 vertical steel guide rails mounted inside the dark pit shaft wall
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI * 2 + Math.PI * 0.25;
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.05, PIT_DEPTH * 0.92, 0.05), railMat);
+      rail.position.set(Math.cos(a) * cfg.r * 0.92, -PIT_DEPTH * 0.48, Math.sin(a) * cfg.r * 0.92);
+      rail.rotation.y = -a;
+      unit.add(rail);
     }
-    mossRimGeo.computeVertexNormals();
-    const mossRim = new THREE.Mesh(mossRimGeo, mossMat);
-    mossRim.position.y = -0.04;
-    cap.add(mossRim);
 
-    const slateTop = new THREE.Mesh(new THREE.CylinderGeometry(cfg.r * 0.88, cfg.r * 0.91, 0.10, 12), slateMat);
-    slateTop.position.y = 0.04;
-    cap.add(slateTop);
+    // Subtle warm recessed pit-lip safety glow (activates when deck rises out of pit)
+    const pitGlow = new THREE.Mesh(new THREE.RingGeometry(cfg.r * 0.86, cfg.r * 0.97, 32), pitGlowMat);
+    pitGlow.rotation.x = -Math.PI / 2;
+    pitGlow.position.y = -0.02;
+    pitGlow.renderOrder = 15;
+    unit.add(pitGlow);
 
-    const ledRing = new THREE.Mesh(new THREE.TorusGeometry(cfg.r * 0.89, 0.018, 8, 36), rimGlowMat);
+    // 2) 3-stage telescoping dark-gunmetal hydraulic Spiralift column anchored on the recessed pit floor!
+    const mechGroup = new THREE.Group();
+    const col1 = new THREE.Mesh(new THREE.CylinderGeometry(cfg.r * 0.30, cfg.r * 0.33, 1.0, 20), colOuterMat);
+    col1.geometry.translate(0, 0.5, 0);
+    const col2 = new THREE.Mesh(new THREE.CylinderGeometry(cfg.r * 0.22, cfg.r * 0.24, 1.0, 20), colInnerMat);
+    col2.geometry.translate(0, 0.5, 0);
+    const col3 = new THREE.Mesh(new THREE.CylinderGeometry(cfg.r * 0.15, cfg.r * 0.16, 1.0, 18), colOuterMat);
+    col3.geometry.translate(0, 0.5, 0);
+    mechGroup.add(col1, col2, col3);
+
+    // Dual dark-steel X-scissor stabilizer bars with steel pivot pins rising from inside the pit
+    const armGeo = new THREE.BoxGeometry(0.052, 0.078, 1.0);
+    const pinGeo = new THREE.CylinderGeometry(0.034, 0.034, 0.10, 10);
+    pinGeo.rotateZ(Math.PI / 2);
+    const arms = [];
+    for (let side of [-1, 1]) {
+      const a1 = new THREE.Mesh(armGeo, scissorMat);
+      const a2 = new THREE.Mesh(armGeo, scissorMat);
+      const pin = new THREE.Mesh(pinGeo, pinMat);
+      a1.position.x = side * cfg.r * 0.42;
+      a2.position.x = side * cfg.r * 0.42;
+      pin.position.x = side * cfg.r * 0.42;
+      mechGroup.add(a1, a2, pin);
+      arms.push({ a1, a2, pin });
+    }
+    mechGroup.position.y = -PIT_DEPTH + 0.04;
+    unit.add(mechGroup);
+
+    // 3) THE ACTUAL STAGE DECK: sits FLUSH in the pit collar when lowered (p=0), and RISES UP cleanly revealing the empty dark pit well when active (p>0)!
+    const cap = new THREE.Group();
+    const apron = new THREE.Mesh(new THREE.CylinderGeometry(cfg.r * 0.94, cfg.r * 0.91, 0.15, 28), rimMat);
+    apron.position.y = -0.075;
+    cap.add(apron);
+    const topDisc = new THREE.Mesh(new THREE.CylinderGeometry(cfg.r * 0.915, cfg.r * 0.925, 0.045, 28), slateMat);
+    topDisc.position.y = 0.015;
+    cap.add(topDisc);
+    const ledRing = new THREE.Mesh(new THREE.TorusGeometry(cfg.r * 0.925, 0.014, 8, 40), ledMat);
     ledRing.rotation.x = Math.PI / 2;
-    ledRing.position.y = 0.095;
+    ledRing.position.y = 0.038;
     ledRing.renderOrder = 16;
     cap.add(ledRing);
 
     unit.add(cap);
     group.add(unit);
-    return { cfg, unit, shaft, innerCol, glowRing, cap };
+    return { cfg, unit, mechGroup, col1, col2, col3, arms, cap };
   });
 
-  group.visible = false;
+  // ALWAYS visible so flush pit covers sit seamlessly in the 8 excavated SPZ pits and rise smoothly without duplicating anything!
+  group.visible = true;
   scene.add(group);
   return {
     update(p, t) {
-      group.visible = p > 0.015;
-      if (!group.visible) return;
-      rimGlowMat.opacity = p * 0.82;
-      underGlowMat.opacity = p * 0.45;
+      ledMat.opacity = 0.14 + p * 0.78;
+      pitGlowMat.opacity = p * 0.36;
+      const showMech = p > 0.02;
       for (const item of lifts) {
-        const breathe = Math.sin(t * 0.85 + item.cfg.phase) * 0.06 * p;
-        const h = Math.max(0.05, item.cfg.rise * p + breathe);
-        item.cap.position.y = h;
-        item.shaft.scale.set(1, h * 0.56, 1);
-        item.innerCol.scale.set(1, h, 1);
-        item.glowRing.position.y = h * 0.56;
+        const breathe = Math.sin(t * 0.85 + item.cfg.phase) * 0.035 * p;
+        const deckY = 0.01 + item.cfg.rise * p + breathe;
+        item.cap.position.y = deckY;
+        item.mechGroup.visible = showMech;
+        if (!showMech) continue;
+        const totalH = Math.max(0.20, deckY + PIT_DEPTH - 0.12);
+        item.col1.scale.set(1, totalH * 0.46, 1);
+        item.col2.scale.set(1, totalH * 0.74, 1);
+        item.col3.scale.set(1, totalH * 0.98, 1);
+        const span = item.cfg.r * 0.82;
+        const diag = Math.hypot(span, totalH);
+        const ang = Math.atan2(totalH, span);
+        for (const pair of item.arms) {
+          pair.a1.position.y = totalH * 0.5;
+          pair.a1.rotation.x = ang;
+          pair.a1.scale.set(1, 1, diag);
+          pair.a2.position.y = totalH * 0.5;
+          pair.a2.rotation.x = -ang;
+          pair.a2.scale.set(1, 1, diag);
+          pair.pin.position.y = totalH * 0.5;
+        }
       }
     },
   };
 }
 
-// === 4. Right Cliff Option-1 Pavilion Live Shadow-Play Performance (右亭二层高空剪影演艺) ===
+// === 5. Right Cliff Option-1 Pavilion Live Shadow-Play Performance (右亭二层高空动态剪影) ===
 function createPavilionShadowSystem() {
   const group = new THREE.Group();
   const tex = new THREE.TextureLoader().load("./assets/tex_pavilion_shadow_play.png");
   tex.colorSpace = THREE.SRGBColorSpace;
-
   const shadowUniforms = { uTex: { value: tex }, uTime: { value: 0 }, uProgress: { value: 0 } };
   const shadowMat = new THREE.ShaderMaterial({
-    uniforms: shadowUniforms,
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.NormalBlending,
+    uniforms: shadowUniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.NormalBlending,
     vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
     fragmentShader: `
-      varying vec2 vUv;
-      uniform sampler2D uTex;
-      uniform float uTime;
-      uniform float uProgress;
+      varying vec2 vUv; uniform sampler2D uTex; uniform float uTime; uniform float uProgress;
       void main() {
         vec2 uv = vUv;
-        // Organic independent live motion: left seated pipa musician strumming/swaying, right dancer flowing water sleeves
         float isRight = smoothstep(0.42, 0.54, vUv.x);
         float bodyHeight = smoothstep(0.08, 0.88, vUv.y);
         float swayL = sin(uTime * 1.45) * 0.014 * bodyHeight * (1.0 - isRight);
@@ -560,28 +705,21 @@ function createPavilionShadowSystem() {
         float sleeveWave = sin(vUv.x * 16.0 - uTime * 3.2) * 0.016 * isRight * smoothstep(0.32, 0.82, vUv.y);
         uv.x += swayL + swayR;
         uv.y += sleeveWave + sin(uTime * 2.1) * 0.008 * isRight;
-
-        // Warm mulberry-paper backlit lantern bloom + crisp dark ink silhouette
         vec4 s = texture2D(uTex, clamp(uv, 0.0, 1.0));
         float frameMask = smoothstep(0.0, 0.04, vUv.x) * smoothstep(1.0, 0.96, vUv.x) *
                           smoothstep(0.0, 0.06, vUv.y) * smoothstep(1.0, 0.94, vUv.y);
         float candle = 0.92 + 0.08 * sin(uTime * 3.8 + vUv.x * 4.0);
-        vec3 warmPaper = vec3(1.0, 0.76, 0.36) * candle;
-        vec3 darkInk = vec3(0.07, 0.04, 0.02);
-        vec3 col = mix(warmPaper, darkInk, s.a * 0.94);
-        float alpha = (0.18 + s.a * 0.80) * frameMask * uProgress;
-        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.94));
+        vec3 col = mix(vec3(1.0, 0.76, 0.36) * candle, vec3(0.07, 0.04, 0.02), s.a * 0.94);
+        gl_FragColor = vec4(col, clamp((0.18 + s.a * 0.80) * frameMask * uProgress, 0.0, 0.94));
       }
     `,
   });
-
   const shadowMesh = new THREE.Mesh(new THREE.PlaneGeometry(PAV_WIN_W, PAV_WIN_H), shadowMat);
   shadowMesh.position.copy(PAV_WIN_POS).addScaledVector(PAV_WIN_NORM, 0.28);
   shadowMesh.lookAt(shadowMesh.position.clone().add(PAV_WIN_NORM));
   shadowMesh.renderOrder = 17;
   shadowMesh.visible = false;
   group.add(shadowMesh);
-
   scene.add(group);
   return {
     update(p, t) {
@@ -592,12 +730,11 @@ function createPavilionShadowSystem() {
   };
 }
 
-// === 5. South 180° Direction-A Show Activation (南侧演艺激活：题诗＋百寿图＋山隙透光＋柔边光束) ===
+// === 6. South 180° Direction-A Show Activation (南侧演艺激活：题诗＋百寿图＋山隙透光＋柔边光束) ===
 function createSouthShowSystem() {
   const group = new THREE.Group();
   const texLoader = new THREE.TextureLoader();
   const uniformsList = [];
-
   function makeScrimProjection(texUrl, centerPos, normalDir, w, h) {
     const tex = texLoader.load(texUrl);
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -625,7 +762,6 @@ function createSouthShowSystem() {
     group.add(mesh);
     return mesh;
   }
-
   const seScrim = makeScrimProjection("./assets/tex_south_scrim_left_poem.png", SE_MID, SE_NORM, 6.75, 4.95);
   const swScrim = makeScrimProjection("./assets/tex_south_scrim_right_baishou.png", SW_MID, SW_NORM, 6.75, 4.95);
 
@@ -685,7 +821,6 @@ function createSouthShowSystem() {
     group.add(b);
     beams.push(b);
   }
-
   scene.add(group);
   return {
     update(p, t, extraGlow) {
@@ -705,16 +840,17 @@ function createSouthShowSystem() {
   };
 }
 
-// === Instantiate ALL 5 Live Stage Machinery Systems ===
-const gauzeSys = createGauzeSystem();
-const armsSys = createTrueIceScreenSystem();
-const liftsSys = createRockLiftsSystem();
+// === Instantiate ALL 6 Live Stage Machinery Systems ===
+const gauzeSys  = createGauzeSystem();
+const wireSys   = createCircularWireSystem();
+const armsSys   = createTrueIceScreenSystem();
+const liftsSys  = createScissorLiftsSystem();
 const shadowSys = createPavilionShadowSystem();
-const southSys = createSouthShowSystem();
+const southSys  = createSouthShowSystem();
 
 const state = {
-  gauze: false, arms: false, lifts: false, shadow: false, south: false, autoOrbit: false,
-  gauzeP: 0, armsP: 0, liftsP: 0, shadowP: 0, southP: 0,
+  gauze: false, wire: false, arms: false, lifts: false, shadow: false, south: false, autoOrbit: false,
+  gauzeP: 0, wireP: 0, armsP: 0, liftsP: 0, shadowP: 0, southP: 0,
 };
 
 let camTween = null;
@@ -734,16 +870,18 @@ function flyToPreset(name, durationMs = 1100) {
 function syncUI() {
   document.getElementById("btn-gauze").classList.toggle("active", state.gauze);
   document.getElementById("sub-gauze").textContent = state.gauze ? "降落透影" : "顶部收束";
+  document.getElementById("btn-wire").classList.toggle("active", state.wire);
+  document.getElementById("sub-wire").textContent = state.wire ? "螺旋盘旋" : "顶环待命";
   document.getElementById("btn-arms").classList.toggle("active", state.arms);
-  document.getElementById("sub-arms").textContent = state.arms ? "展阵亮屏" : "贴桥隐形";
+  document.getElementById("sub-arms").textContent = state.arms ? "桥上＋桥下" : "贴桥隐形";
   document.getElementById("btn-lifts").classList.toggle("active", state.lifts);
-  document.getElementById("sub-lifts").textContent = state.lifts ? "石台升起" : "齐平隐入";
+  document.getElementById("sub-lifts").textContent = state.lifts ? "8台升起" : "地井齐平";
   document.getElementById("btn-shadow").classList.toggle("active", state.shadow);
   document.getElementById("sub-shadow").textContent = state.shadow ? "剪影开演" : "静场暖窗";
   document.getElementById("btn-south").classList.toggle("active", state.south);
   document.getElementById("sub-south").textContent = state.south ? "题诗百寿" : "静场远山";
 
-  const allOn = state.gauze && state.arms && state.lifts && state.shadow && state.south;
+  const allOn = state.gauze && state.wire && state.arms && state.lifts && state.shadow && state.south;
   document.getElementById("btn-all").classList.toggle("active", allOn);
   const bOrb = document.getElementById("btn-orbit");
   bOrb.classList.toggle("active", state.autoOrbit);
@@ -751,6 +889,7 @@ function syncUI() {
 }
 
 document.getElementById("btn-gauze").addEventListener("click", () => { state.gauze = !state.gauze; syncUI(); });
+document.getElementById("btn-wire").addEventListener("click", () => { state.wire = !state.wire; syncUI(); });
 document.getElementById("btn-arms").addEventListener("click", () => { state.arms = !state.arms; syncUI(); });
 document.getElementById("btn-lifts").addEventListener("click", () => { state.lifts = !state.lifts; syncUI(); });
 document.getElementById("btn-shadow").addEventListener("click", () => {
@@ -766,8 +905,8 @@ document.getElementById("btn-south").addEventListener("click", () => {
   if (state.south && lookDir.z < 0.25) flyToPreset("south", 1200);
 });
 document.getElementById("btn-all").addEventListener("click", () => {
-  const next = !(state.gauze && state.arms && state.lifts && state.shadow && state.south);
-  state.gauze = next; state.arms = next; state.lifts = next; state.shadow = next; state.south = next;
+  const next = !(state.gauze && state.wire && state.arms && state.lifts && state.shadow && state.south);
+  state.gauze = next; state.wire = next; state.arms = next; state.lifts = next; state.shadow = next; state.south = next;
   state.autoOrbit = next;
   syncUI();
 });
@@ -776,7 +915,7 @@ document.querySelectorAll(".cam-btn[data-cam]").forEach((btn) => {
 });
 document.getElementById("btn-orbit").addEventListener("click", () => {
   state.autoOrbit = !state.autoOrbit;
-  if (state.autoOrbit) controls.target.set(STAGE.x, 3.0, STAGE.z);
+  if (state.autoOrbit) controls.target.set(STAGE.x, 3.4, STAGE.z);
   syncUI();
 });
 document.getElementById("btn-clean").addEventListener("click", () => {
@@ -800,6 +939,7 @@ function animate() {
   const rate = 1 - Math.exp(-2.8 * dt);
 
   state.gauzeP  += ((state.gauze  ? 1 : 0) - state.gauzeP)  * rate;
+  state.wireP   += ((state.wire   ? 1 : 0) - state.wireP)   * rate;
   state.armsP   += ((state.arms   ? 1 : 0) - state.armsP)   * rate;
   state.liftsP  += ((state.lifts  ? 1 : 0) - state.liftsP)  * rate;
   state.shadowP += ((state.shadow ? 1 : 0) - state.shadowP) * rate;
@@ -822,10 +962,11 @@ function animate() {
   camera.position.z = THREE.MathUtils.clamp(camera.position.z, -21.2, 1.15);
 
   gauzeSys.update(state.gauzeP, elapsed);
+  wireSys.update(state.wireP, elapsed);
   armsSys.update(state.armsP, elapsed);
   liftsSys.update(state.liftsP, elapsed);
   shadowSys.update(state.shadowP, elapsed);
-  southSys.update(state.southP, elapsed, Math.max(state.gauzeP, state.armsP, state.liftsP) * 0.50);
+  southSys.update(state.southP, elapsed, Math.max(state.gauzeP, state.wireP, state.armsP) * 0.48);
 
   renderer.render(scene, camera);
 }
@@ -835,6 +976,7 @@ window.__baguiV5 = {
   isReady: () => splatLoaded,
   setState: (opts) => {
     if ("gauze"  in opts) { state.gauze  = !!opts.gauze;  state.gauzeP  = state.gauze  ? 1 : 0; }
+    if ("wire"   in opts) { state.wire   = !!opts.wire;   state.wireP   = state.wire   ? 1 : 0; }
     if ("arms"   in opts) { state.arms   = !!opts.arms;   state.armsP   = state.arms   ? 1 : 0; }
     if ("lifts"  in opts) { state.lifts  = !!opts.lifts;  state.liftsP  = state.lifts  ? 1 : 0; }
     if ("shadow" in opts) { state.shadow = !!opts.shadow; state.shadowP = state.shadow ? 1 : 0; }
@@ -855,14 +997,14 @@ window.__baguiV5 = {
     document.body.classList.toggle("clean-mode", !!on);
     document.getElementById("btn-clean").textContent = on ? "显示操控" : "纯净观演";
   },
-  stepFrame: (pos, target, gP, aP, lP, shP, sP, t) => {
+  stepFrame: (pos, target, gP, wP, aP, lP, shP, sP, t) => {
     camTween = null; state.autoOrbit = false;
-    state.gauzeP = gP; state.armsP = aP; state.liftsP = lP; state.shadowP = shP; state.southP = sP;
+    state.gauzeP = gP; state.wireP = wP; state.armsP = aP; state.liftsP = lP; state.shadowP = shP; state.southP = sP;
     camera.position.set(pos[0], pos[1], pos[2]);
     controls.target.set(target[0], target[1], target[2]);
     controls.update();
-    gauzeSys.update(gP, t); armsSys.update(aP, t); liftsSys.update(lP, t); shadowSys.update(shP, t);
-    southSys.update(sP, t, Math.max(gP, aP, lP) * 0.50);
+    gauzeSys.update(gP, t); wireSys.update(wP, t); armsSys.update(aP, t); liftsSys.update(lP, t); shadowSys.update(shP, t);
+    southSys.update(sP, t, Math.max(gP, wP, aP) * 0.48);
     renderer.render(scene, camera);
   },
   camera, controls, splats, state,
