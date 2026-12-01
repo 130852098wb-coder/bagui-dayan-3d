@@ -108,15 +108,115 @@
     .cam-btn { font-size: 9px; padding: 6px 0; }
   }
 </style>
-<script type="importmap">
-{
-  "imports": {
-    "three": "./lib/three.module.min.js",
-    "three/addons/controls/OrbitControls.js": "./lib/OrbitControls.js",
-    "three/addons/postprocessing/Pass.js": "./lib/Pass.js",
-    "@sparkjsdev/spark": "./lib/spark.module.min.js"
+<script>
+(function () {
+  const isLocal = /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|)$/i.test(location.hostname) || location.protocol === "file:";
+  const CDN_COMMIT = "9db3ee1";
+  const MIRRORS = isLocal
+    ? ["./"]
+    : [
+        `https://fastly.jsdelivr.net/gh/130852098wb-coder/bagui-dayan-3d@${CDN_COMMIT}/`,
+        `https://gcore.jsdelivr.net/gh/130852098wb-coder/bagui-dayan-3d@${CDN_COMMIT}/`,
+        "./",
+      ];
+
+  window.__CDN_BASE__ = "./";
+
+  async function readWithProgress(resp, onProg) {
+    const total = Number(resp.headers.get("content-length") || 0);
+    if (!resp.body || !onProg) {
+      const buf = new Uint8Array(await resp.arrayBuffer());
+      if (onProg) onProg(1);
+      return buf;
+    }
+    const reader = resp.body.getReader();
+    const chunks = [];
+    let loaded = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      loaded += value.byteLength;
+      onProg(total > 0 ? Math.min(0.98, loaded / total) : Math.min(0.95, loaded / 4100000));
+    }
+    const out = new Uint8Array(loaded);
+    let off = 0;
+    for (const c of chunks) { out.set(c, off); off += c.byteLength; }
+    onProg(1);
+    return out;
   }
-}
+
+  window.__raceBytes = function (relPath, onProg) {
+    if (isLocal) {
+      return fetch("./" + relPath).then((r) => {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return readWithProgress(r, onProg);
+      });
+    }
+    const ctrls = MIRRORS.map(() => new AbortController());
+    let settled = false;
+    const jobs = MIRRORS.map((base, idx) => new Promise((resolve, reject) => {
+      // Give Fastly/GCore a 450ms head start before hitting slower same-origin github.io fallback
+      const delay = idx === MIRRORS.length - 1 ? 450 : 0;
+      const timer = setTimeout(() => {
+        if (settled) return reject(new Error("aborted"));
+        fetch(base + relPath, { signal: ctrls[idx].signal, mode: "cors" })
+          .then((resp) => {
+            if (!resp.ok) throw new Error("HTTP " + resp.status);
+            if (settled) { ctrls[idx].abort(); return reject(new Error("aborted")); }
+            settled = true;
+            window.__CDN_BASE__ = base;
+            ctrls.forEach((c, j) => { if (j !== idx) c.abort(); });
+            return readWithProgress(resp, onProg).then(resolve, reject);
+          })
+          .catch(reject);
+      }, delay);
+      ctrls[idx].signal.addEventListener("abort", () => { clearTimeout(timer); reject(new Error("aborted")); });
+    }));
+    return Promise.any(jobs);
+  };
+
+  // Start streaming 3.88 MB Stage-1 3D scene AT t=0ms in parallel with JS module loading!
+  window.__FAST_PROG__ = 0;
+  window.__FAST_SPZ_PROMISE__ = window.__raceBytes("assets/scene_fast_v52.spz", (p) => {
+    window.__FAST_PROG__ = p;
+    const fill = document.getElementById("bar-fill");
+    const txt = document.getElementById("load-pct");
+    if (fill) fill.style.width = `${Math.max(6, Math.round(p * 94))}%`;
+    if (txt) txt.textContent = p < 0.99 ? `正在极速加载三维实景 ${Math.round(p * 100)}%` : "正在初始化三维画面...";
+  });
+
+  // Fast 650ms probe to accelerate Spark/Three JS via Fastly CDN with 100% fallback to local ./lib/
+  function bootApp(libBase) {
+    const im = document.createElement("script");
+    im.type = "importmap";
+    im.textContent = JSON.stringify({
+      imports: {
+        "three": libBase + "lib/three.module.min.js",
+        "three/addons/controls/OrbitControls.js": libBase + "lib/OrbitControls.js",
+        "three/addons/postprocessing/Pass.js": libBase + "lib/Pass.js",
+        "@sparkjsdev/spark": libBase + "lib/spark.module.min.js",
+      },
+    });
+    document.head.appendChild(im);
+    const mod = document.createElement("script");
+    mod.type = "module";
+    mod.src = "./app.js?v=53b";
+    document.head.appendChild(mod);
+  }
+
+  if (isLocal) {
+    bootApp("./");
+  } else {
+    let booted = false;
+    const finish = (base) => { if (!booted) { booted = true; bootApp(base); } };
+    const ac = new AbortController();
+    const t = setTimeout(() => { ac.abort(); finish("./"); }, 750);
+    fetch(MIRRORS[0] + "lib/Pass.js", { signal: ac.signal, mode: "cors" })
+      .then((r) => { clearTimeout(t); finish(r.ok ? MIRRORS[0] : "./"); })
+      .catch(() => { clearTimeout(t); finish("./"); });
+  }
+})();
 </script>
 </head>
 <body>
@@ -158,7 +258,5 @@
     <button class="cam-btn" id="btn-orbit">环绕:关</button>
   </div>
 </div>
-
-<script type="module" src="./app.js?v=53"></script>
 </body>
 </html>
