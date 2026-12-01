@@ -76,7 +76,7 @@ const renderer = new THREE.WebGLRenderer({
   powerPreference: "high-performance",
   preserveDrawingBuffer: true,
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -85,8 +85,7 @@ container.appendChild(renderer.domElement);
 
 const spark = new SparkRenderer({
   renderer,
-  lodSplatCount: isMobile ? 650000 : 1500000,
-  maxStdDev: isMobile ? Math.sqrt(5) : Math.sqrt(7),
+  maxStdDev: isMobile ? Math.sqrt(5) : Math.sqrt(6),
 });
 scene.add(spark);
 
@@ -112,36 +111,61 @@ const fillLight = new THREE.DirectionalLight(0xa4c4d6, 0.78);
 fillLight.position.set(-6, 7, -14);
 scene.add(fillLight);
 
+const qualTagEl = document.getElementById("qual-tag");
 let splatLoaded = false;
-const splats = new SplatMesh({
-  url: "./assets/scene.spz?v=52",
-  lod: true,
+let activeSplats = null;
+
+// Two-stage progressive streaming (lod: false kills the 7-35s client CPU LOD-build stall on ordinary office PCs!):
+// Stage 1: 3.59 MB voxel-stratified SPZ opens interactively in ~1-3s; Stage 2: 10.99 MB HD SPZ seamlessly upgrades in background.
+const fastSplats = new SplatMesh({
+  url: "./assets/scene_fast_v52.spz",
+  lod: false,
   onProgress: (ev) => {
     if (!ev) return;
     if (typeof ev === "number") {
       const pct = Math.min(98, Math.round(ev * 100));
       barFillEl.style.width = `${pct}%`;
-      loadPctEl.textContent = `正在加载三维实景 ${pct}%`;
+      loadPctEl.textContent = `正在极速加载三维实景 ${pct}%`;
     } else if (ev.total && ev.total > 0) {
       const pct = Math.min(98, Math.round((ev.loaded / ev.total) * 100));
       barFillEl.style.width = `${pct}%`;
-      loadPctEl.textContent = `正在加载三维实景 ${pct}%`;
+      loadPctEl.textContent = `正在极速加载三维实景 ${pct}%`;
     } else if (ev.loaded) {
       const mb = (ev.loaded / 1048576).toFixed(1);
-      barFillEl.style.width = `${Math.min(92, 10 + ev.loaded / 350000)}%`;
-      loadPctEl.textContent = `正在下载实景数据 ${mb} MB`;
+      barFillEl.style.width = `${Math.min(92, 12 + ev.loaded / 42000)}%`;
+      loadPctEl.textContent = `正在极速加载 ${mb} MB`;
     }
   },
   onLoad: () => {
     splatLoaded = true;
     barFillEl.style.width = "100%";
-    loadPctEl.textContent = "实景加载完成 100%";
-    setTimeout(() => loaderEl.classList.add("hidden"), 260);
+    loadPctEl.textContent = "实景已就绪 100%";
+    setTimeout(() => loaderEl.classList.add("hidden"), 180);
     setTimeout(() => { if (hintEl) hintEl.style.opacity = "0"; }, 5500);
     window.__BAGUI_V5_READY__ = true;
+    if (qualTagEl) qualTagEl.textContent = "玉碧罗青 · 后台升清中";
+
+    // Quietly stream HD 750K splat upgrade in background after Stage 1 is already interactive
+    setTimeout(() => {
+      const hdSplats = new SplatMesh({
+        url: "./assets/scene_hd_v52.spz",
+        lod: false,
+        onLoad: () => {
+          hdSplats.visible = true;
+          scene.remove(fastSplats);
+          if (typeof fastSplats.dispose === "function") fastSplats.dispose();
+          activeSplats = hdSplats;
+          if (qualTagEl) qualTagEl.textContent = "玉碧罗青 · 480座";
+          window.__BAGUI_V5_HD_READY__ = true;
+        },
+      });
+      hdSplats.visible = false;
+      scene.add(hdSplats);
+    }, 500);
   },
 });
-scene.add(splats);
+activeSplats = fastSplats;
+scene.add(fastSplats);
 
 // === 1. Exact 0-Offset Circular Projection Gauze (圆形纱幕：正顶标定 0 偏心贴合主圆台金边) ===
 function createGauzeSystem() {
@@ -1007,5 +1031,5 @@ window.__baguiV5 = {
     southSys.update(sP, t, Math.max(gP, wP, aP) * 0.48);
     renderer.render(scene, camera);
   },
-  camera, controls, splats, state,
+  camera, controls, get splats() { return activeSplats; }, state,
 };
