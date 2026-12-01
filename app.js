@@ -76,7 +76,7 @@ const renderer = new THREE.WebGLRenderer({
   powerPreference: "high-performance",
   preserveDrawingBuffer: true,
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -85,7 +85,8 @@ container.appendChild(renderer.domElement);
 
 const spark = new SparkRenderer({
   renderer,
-  maxStdDev: isMobile ? Math.sqrt(5) : Math.sqrt(6),
+  lodSplatCount: isMobile ? 650000 : 1500000,
+  maxStdDev: isMobile ? Math.sqrt(5) : Math.sqrt(7),
 });
 scene.add(spark);
 
@@ -111,70 +112,36 @@ const fillLight = new THREE.DirectionalLight(0xa4c4d6, 0.78);
 fillLight.position.set(-6, 7, -14);
 scene.add(fillLight);
 
-const qualTagEl = document.getElementById("qual-tag");
 let splatLoaded = false;
-let activeSplats = null;
-const lazyTexCallbacks = [];
-let showTexTriggered = false;
-function triggerShowTextures() {
-  if (showTexTriggered) return;
-  showTexTriggered = true;
-  for (const fn of lazyTexCallbacks) fn();
-}
-
-// Two-stage progressive streaming fed by parallel multi-CDN race prefetcher (lod: false kills 7-35s CPU LOD stall!)
-async function initProgressiveSplats() {
-  try {
-    const fastBytes = await (
-      window.__FAST_SPZ_PROMISE__ ||
-      window.__raceBytes("assets/scene_fast_v52.spz")
-    );
-    const fastSplats = new SplatMesh({
-      fileBytes: fastBytes,
-      fileName: "scene_fast_v52.spz",
-      lod: false,
-      onLoad: () => {
-        splatLoaded = true;
-        barFillEl.style.width = "100%";
-        loadPctEl.textContent = "实景已就绪 100%";
-        setTimeout(() => loaderEl.classList.add("hidden"), 150);
-        setTimeout(() => { if (hintEl) hintEl.style.opacity = "0"; }, 5500);
-        window.__BAGUI_V5_READY__ = true;
-        if (qualTagEl) qualTagEl.textContent = "玉碧罗青 · 后台升清中";
-
-        // Load show textures + HD 850K splat upgrade quietly AFTER Stage 1 is interactive
-        setTimeout(() => {
-          triggerShowTextures();
-          window.__raceBytes("assets/scene_hd_v52.spz").then((hdBytes) => {
-            const hdSplats = new SplatMesh({
-              fileBytes: hdBytes,
-              fileName: "scene_hd_v52.spz",
-              lod: false,
-              onLoad: () => {
-                hdSplats.visible = true;
-                scene.remove(fastSplats);
-                if (typeof fastSplats.dispose === "function") fastSplats.dispose();
-                activeSplats = hdSplats;
-                if (qualTagEl) qualTagEl.textContent = "玉碧罗青 · 480座";
-                window.__BAGUI_V5_HD_READY__ = true;
-              },
-            });
-            hdSplats.visible = false;
-            scene.add(hdSplats);
-          }).catch(() => {
-            if (qualTagEl) qualTagEl.textContent = "玉碧罗青 · 480座";
-          });
-        }, 350);
-      },
-    });
-    activeSplats = fastSplats;
-    scene.add(fastSplats);
-  } catch (err) {
-    loadPctEl.textContent = "网络波动，请刷新重试";
-    console.error("SPZ load failed:", err);
-  }
-}
-initProgressiveSplats();
+const splats = new SplatMesh({
+  url: "./assets/scene.spz?v=52",
+  lod: true,
+  onProgress: (ev) => {
+    if (!ev) return;
+    if (typeof ev === "number") {
+      const pct = Math.min(98, Math.round(ev * 100));
+      barFillEl.style.width = `${pct}%`;
+      loadPctEl.textContent = `正在加载三维实景 ${pct}%`;
+    } else if (ev.total && ev.total > 0) {
+      const pct = Math.min(98, Math.round((ev.loaded / ev.total) * 100));
+      barFillEl.style.width = `${pct}%`;
+      loadPctEl.textContent = `正在加载三维实景 ${pct}%`;
+    } else if (ev.loaded) {
+      const mb = (ev.loaded / 1048576).toFixed(1);
+      barFillEl.style.width = `${Math.min(92, 10 + ev.loaded / 350000)}%`;
+      loadPctEl.textContent = `正在下载实景数据 ${mb} MB`;
+    }
+  },
+  onLoad: () => {
+    splatLoaded = true;
+    barFillEl.style.width = "100%";
+    loadPctEl.textContent = "实景加载完成 100%";
+    setTimeout(() => loaderEl.classList.add("hidden"), 260);
+    setTimeout(() => { if (hintEl) hintEl.style.opacity = "0"; }, 5500);
+    window.__BAGUI_V5_READY__ = true;
+  },
+});
+scene.add(splats);
 
 // === 1. Exact 0-Offset Circular Projection Gauze (圆形纱幕：正顶标定 0 偏心贴合主圆台金边) ===
 function createGauzeSystem() {
@@ -719,34 +686,11 @@ function createScissorLiftsSystem() {
 }
 
 // === 5. Right Cliff Option-1 Pavilion Live Shadow-Play Performance (右亭二层高空动态剪影) ===
-function makeEmptyTex() {
-  const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1);
-  t.needsUpdate = true;
-  return t;
-}
-
-function loadTexFast(relPath, onReady) {
-  const loader = new THREE.TextureLoader();
-  loader.setCrossOrigin("anonymous");
-  const base = window.__CDN_BASE__ || "./";
-  loader.load(
-    base + relPath,
-    (tex) => { tex.colorSpace = THREE.SRGBColorSpace; onReady(tex); },
-    undefined,
-    () => { loader.load("./" + relPath, (tex) => { tex.colorSpace = THREE.SRGBColorSpace; onReady(tex); }); }
-  );
-}
-
 function createPavilionShadowSystem() {
   const group = new THREE.Group();
-  const shadowUniforms = { uTex: { value: makeEmptyTex() }, uTime: { value: 0 }, uProgress: { value: 0 } };
-  let texLoaded = false;
-  const ensureTex = () => {
-    if (texLoaded) return;
-    texLoaded = true;
-    loadTexFast("assets/tex_pavilion_shadow_play.png", (tex) => { shadowUniforms.uTex.value = tex; });
-  };
-  lazyTexCallbacks.push(ensureTex);
+  const tex = new THREE.TextureLoader().load("./assets/tex_pavilion_shadow_play.png");
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const shadowUniforms = { uTex: { value: tex }, uTime: { value: 0 }, uProgress: { value: 0 } };
   const shadowMat = new THREE.ShaderMaterial({
     uniforms: shadowUniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.NormalBlending,
     vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
@@ -779,7 +723,6 @@ function createPavilionShadowSystem() {
   scene.add(group);
   return {
     update(p, t) {
-      if (p > 0.01) ensureTex();
       shadowUniforms.uTime.value = t;
       shadowUniforms.uProgress.value = p;
       shadowMesh.visible = p > 0.01;
@@ -790,20 +733,13 @@ function createPavilionShadowSystem() {
 // === 6. South 180° Direction-A Show Activation (南侧演艺激活：题诗＋百寿图＋山隙透光＋柔边光束) ===
 function createSouthShowSystem() {
   const group = new THREE.Group();
+  const texLoader = new THREE.TextureLoader();
   const uniformsList = [];
-  const texLoaders = [];
   function makeScrimProjection(texUrl, centerPos, normalDir, w, h) {
-    const u = { uTex: { value: makeEmptyTex() }, uTime: { value: 0 }, uProgress: { value: 0 } };
+    const tex = texLoader.load(texUrl);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const u = { uTex: { value: tex }, uTime: { value: 0 }, uProgress: { value: 0 } };
     uniformsList.push(u);
-    const rel = texUrl.replace(/^\.\//, "");
-    let loaded = false;
-    const ensure = () => {
-      if (loaded) return;
-      loaded = true;
-      loadTexFast(rel, (tex) => { u.uTex.value = tex; });
-    };
-    texLoaders.push(ensure);
-    lazyTexCallbacks.push(ensure);
     const mat = new THREE.ShaderMaterial({
       uniforms: u, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
       vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
@@ -889,7 +825,6 @@ function createSouthShowSystem() {
   return {
     update(p, t, extraGlow) {
       const showVis = p > 0.008;
-      if (showVis) for (const fn of texLoaders) fn();
       seScrim.visible = showVis; swScrim.visible = showVis; cleftBeam.visible = showVis;
       for (const u of uniformsList) { u.uTime.value = t; u.uProgress.value = p; }
       cleftUniforms.uTime.value = t; cleftUniforms.uProgress.value = p;
@@ -1072,5 +1007,5 @@ window.__baguiV5 = {
     southSys.update(sP, t, Math.max(gP, wP, aP) * 0.48);
     renderer.render(scene, camera);
   },
-  camera, controls, get splats() { return activeSplats; }, state,
+  camera, controls, splats, state,
 };
