@@ -1,58 +1,52 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { SparkRenderer, SplatMesh } from "@sparkjsdev/spark";
 
-const isMobile = /iPhone|iPad|iPod|Android|Mobile|MicroMessenger/i.test(navigator.userAgent) || window.innerWidth < 768;
+const isMobile =
+  /iPhone|iPad|iPod|Android|Mobile|MicroMessenger/i.test(navigator.userAgent) ||
+  window.innerWidth < 768;
 const isPortrait = () => window.innerHeight > window.innerWidth;
 
-// Top-down SPZ-calibrated millimeter-exact 3D landmarks (Y-up, right-handed RUB)
-const STAGE = new THREE.Vector3(-0.04, 0.24, -12.73);
-const STAGE_R = 2.145;
-const CEIL_Y = 11.35;
+// ---------------------------------------------------------------------------
+// Core Architectural Dimensions (meters, Y-up, Stage Center at 0,0,0)
+// LED screen centered at -Z (12 o'clock), Main front camera at +Z (6 o'clock)
+// ---------------------------------------------------------------------------
+const HALL_R = 20.6;
+const HALL_H = 15.2;
+const STAGE_R = 5.85;
+const STAGE_Y = 0.48;
+const CENTER_LIFT_R = 1.92;
+const MOAT_INNER_R = 5.85;
+const MOAT_OUTER_R = 9.15;
+const CROWN_Y = 10.75;
+const CROWN_OUTER_R = 6.95;
+const CROWN_INNER_R = 2.95;
 
-// Clean bare oblique bridge girder endpoints (ZERO baked glass on bridge)
-const BRIDGE_L = new THREE.Vector3(-2.10, 5.04, -26.05);
-const BRIDGE_R = new THREE.Vector3(4.52, 5.12, -20.52);
-const BRIDGE_TAN = new THREE.Vector3().subVectors(BRIDGE_R, BRIDGE_L).setY(0).normalize();
-const BRIDGE_FRONT = new THREE.Vector3(-BRIDGE_TAN.z, 0, BRIDGE_TAN.x).normalize();
+// LED Screen geometry: matched strictly to Ref1 sleek wide panoramic curved band
+// (~196 deg horizontal arc, 3.75m band height with clear headroom below ceiling lanterns!)
+const LED_R = 18.85;
+const LED_H = 3.78;
+const LED_Y_CENTER = 6.38; // spans Y = 4.49m .. 8.27m
+const LED_ARC = THREE.MathUtils.degToRad(196);
 
-// Option 1 Right Cliff Pavilion 2nd-floor panoramic amber mulberry-paper shadow window
-const PAV_WIN_POS = new THREE.Vector3(8.695, 10.364, -20.476);
-const PAV_WIN_NORM = new THREE.Vector3(-0.694, 0, 0.720).normalize();
-const PAV_WIN_W = 2.48;
-const PAV_WIN_H = 1.16;
-
-// 8 SPZ-excavated & point-cloud-calibrated mechanical lift pits (6 pool/terrace-rim + 2 mid-audience dining rows)
-const LIFT_PITS = [
-  { id: "FL_Pool",    pos: [-3.72, 0.79,  -8.08], r: 0.90, rise: 0.92, phase: 0.0, kind: "pool" },
-  { id: "FR_Pool",    pos: [ 3.04, 0.76,  -8.02], r: 0.88, rise: 0.94, phase: 0.6, kind: "pool" },
-  { id: "ML_Terrace", pos: [-7.02, 1.20, -10.88], r: 0.88, rise: 0.98, phase: 1.2, kind: "pool" },
-  { id: "MR_Terrace", pos: [ 6.75, 1.14, -10.80], r: 0.86, rise: 0.96, phase: 1.8, kind: "pool" },
-  { id: "BL_Steps",   pos: [-5.75, 1.19, -15.32], r: 0.92, rise: 1.02, phase: 2.4, kind: "pool" },
-  { id: "BR_Cliff",   pos: [ 6.68, 1.24, -14.72], r: 0.90, rise: 1.00, phase: 3.0, kind: "pool" },
-  { id: "AUD_SW",     pos: [-4.88, 1.00,  -5.35], r: 0.82, rise: 1.06, phase: 3.6, kind: "audience" },
-  { id: "AUD_SE",     pos: [ 4.84, 0.87,  -5.30], r: 0.82, rise: 1.06, phase: 4.2, kind: "audience" },
+// 5 radial walkways (in radians where 0=+X, +PI/2=+Z front, -PI/2=-Z rear screen)
+const WALKWAYS = [
+  { angle: Math.PI * 0.5, width: 2.55, rEnd: 18.6, kind: "front" },       // 6 o'clock main front aisle
+  { angle: Math.PI, width: 1.55, rEnd: 18.4, kind: "side" },              // 9 o'clock left aisle
+  { angle: 0, width: 1.55, rEnd: 18.4, kind: "side" },                    // 3 o'clock right aisle
+  { angle: -Math.PI * 0.5 - THREE.MathUtils.degToRad(34), width: 1.5, rEnd: 18.4, kind: "rear" }, // 11 o'clock
+  { angle: -Math.PI * 0.5 + THREE.MathUtils.degToRad(34), width: 1.5, rEnd: 18.4, kind: "rear" }, // 1 o'clock
 ];
 
-// South Direction-A 3-layer celadon mountain scrims & central limestone cleft
-const SE_MID = new THREE.Vector3(6.42, 5.85, -1.92);
-const SE_NORM = new THREE.Vector3(-0.745, 0, -0.667).normalize();
-const SW_MID = new THREE.Vector3(-6.32, 5.85, -2.18);
-const SW_NORM = new THREE.Vector3(0.782, 0, -0.624).normalize();
-const CLEFT_POS = new THREE.Vector3(0.0, 5.35, 2.55);
+// 6 concentric tiered banquet rings (approx 490-500 seats, ZERO people)
+const TIER_COUNT = 6;
+const TIER_START_R = 9.55;
+const TIER_DEPTH = 1.44;
+const TIER_BASE_Y = 0.56;
+const TIER_STEP_Y = 0.54;
 
-function getPreset(name) {
-  const p = isPortrait();
-  const map = {
-    front:    { pos: new THREE.Vector3(0.0, p ? 3.55 : 3.35, p ? 0.45 : -0.35), target: new THREE.Vector3(-0.04, 3.65, -12.73) },
-    bridge:   { pos: new THREE.Vector3(-3.2, 4.95, p ? -11.2 : -12.8), target: new THREE.Vector3(1.25, 4.65, -23.1) },
-    pavilion: { pos: new THREE.Vector3(1.6, 7.6, p ? -11.0 : -12.4),   target: new THREE.Vector3(8.5, 9.2, -20.4) },
-    south:    { pos: new THREE.Vector3(p ? -3.4 : 0.0, p ? 4.45 : 4.25, p ? -17.6 : -16.8), target: new THREE.Vector3(p ? 2.4 : 0.0, 5.5, p ? 0.6 : 2.5) },
-    seat:     { pos: new THREE.Vector3(-6.4, 2.75, -5.8), target: new THREE.Vector3(0.4, 3.8, -14.5) },
-  };
-  return map[name] || map.front;
-}
-
+// ---------------------------------------------------------------------------
+// Renderer, Scene, Camera, Controls
+// ---------------------------------------------------------------------------
 const container = document.getElementById("stage-canvas");
 const loaderEl = document.getElementById("loader");
 const barFillEl = document.getElementById("bar-fill");
@@ -60,952 +54,1429 @@ const loadPctEl = document.getElementById("load-pct");
 const hintEl = document.getElementById("hint-toast");
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x04090c);
+scene.background = new THREE.Color(0x050304);
+scene.fog = new THREE.FogExp2(0x070405, 0.0115);
 
 const camera = new THREE.PerspectiveCamera(
-  isPortrait() ? 72 : 56,
+  isPortrait() ? 66 : 52,
   window.innerWidth / window.innerHeight,
-  0.12,
-  160
+  0.2,
+  120
 );
-const initCam = getPreset("front");
-camera.position.copy(initCam.pos);
 
 const renderer = new THREE.WebGLRenderer({
-  antialias: false,
+  antialias: true,
   powerPreference: "high-performance",
   preserveDrawingBuffer: true,
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.75 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.04;
+renderer.toneMappingExposure = 1.12;
 container.appendChild(renderer.domElement);
-
-const spark = new SparkRenderer({
-  renderer,
-  lodSplatCount: isMobile ? 650000 : 1500000,
-  maxStdDev: isMobile ? Math.sqrt(5) : Math.sqrt(7),
-});
-scene.add(spark);
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.075;
-controls.rotateSpeed = isMobile ? 0.62 : 0.72;
-controls.zoomSpeed = 0.75;
-controls.enablePan = false;
-controls.minDistance = 2.6;
-controls.maxDistance = 14.2;
-controls.minPolarAngle = 0.12;
+controls.rotateSpeed = isMobile ? 0.58 : 0.68;
+controls.zoomSpeed = 0.8;
+controls.maxDistance = 26.5;
+controls.minDistance = 4.2;
+controls.minPolarAngle = 0.14;
 controls.maxPolarAngle = Math.PI * 0.62;
+
+function getPreset(name) {
+  const p = isPortrait();
+  const map = {
+    front: {
+      pos: new THREE.Vector3(0, p ? 6.9 : 6.15, p ? 18.4 : 17.4),
+      target: new THREE.Vector3(0, 4.25, -3.2),
+    },
+    aerial: {
+      pos: new THREE.Vector3(0.2, 9.65, p ? 16.8 : 15.6),
+      target: new THREE.Vector3(0, 1.35, -1.8),
+    },
+    stage: {
+      pos: new THREE.Vector3(3.8, 3.25, 10.6),
+      target: new THREE.Vector3(0, 1.25, -0.4),
+    },
+    seat: {
+      pos: new THREE.Vector3(-9.6, 2.65, 7.8),
+      target: new THREE.Vector3(0.6, 3.7, -4.5),
+    },
+    crown: {
+      pos: new THREE.Vector3(0, 2.35, 13.8),
+      target: new THREE.Vector3(0, 9.75, -1.2),
+    },
+  };
+  return map[name] || map.front;
+}
+
+const initCam = getPreset("front");
+camera.position.copy(initCam.pos);
 controls.target.copy(initCam.target);
 controls.update();
 
-scene.add(new THREE.AmbientLight(0xd4dae0, 1.05));
-scene.add(new THREE.HemisphereLight(0xd8e0e8, 0x22262c, 0.85));
-const keyLight = new THREE.DirectionalLight(0xffe6c0, 1.55);
-keyLight.position.set(3, 14, -6);
-scene.add(keyLight);
-const fillLight = new THREE.DirectionalLight(0xa4c4d6, 0.78);
-fillLight.position.set(-6, 7, -14);
-scene.add(fillLight);
+// ---------------------------------------------------------------------------
+// Synthetic Dark-Theater Studio Reflection Environment (PMREM)
+// Gives realistic bronze & copper metallic specular highlights with zero HDRI download
+// ---------------------------------------------------------------------------
+function createTheaterEnvMap() {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x090505);
 
-let splatLoaded = false;
-const splats = new SplatMesh({
-  url: "./assets/scene.spz?v=52",
-  lod: true,
-  onProgress: (ev) => {
-    if (!ev) return;
-    if (typeof ev === "number") {
-      const pct = Math.min(98, Math.round(ev * 100));
-      barFillEl.style.width = `${pct}%`;
-      loadPctEl.textContent = `正在加载三维实景 ${pct}%`;
-    } else if (ev.total && ev.total > 0) {
-      const pct = Math.min(98, Math.round((ev.loaded / ev.total) * 100));
-      barFillEl.style.width = `${pct}%`;
-      loadPctEl.textContent = `正在加载三维实景 ${pct}%`;
-    } else if (ev.loaded) {
-      const mb = (ev.loaded / 1048576).toFixed(1);
-      barFillEl.style.width = `${Math.min(92, 10 + ev.loaded / 350000)}%`;
-      loadPctEl.textContent = `正在下载实景数据 ${mb} MB`;
-    }
-  },
-  onLoad: () => {
-    splatLoaded = true;
-    barFillEl.style.width = "100%";
-    loadPctEl.textContent = "实景加载完成 100%";
-    setTimeout(() => loaderEl.classList.add("hidden"), 260);
-    setTimeout(() => { if (hintEl) hintEl.style.opacity = "0"; }, 5500);
-    window.__BAGUI_V5_READY__ = true;
-  },
-});
-scene.add(splats);
+  const overheadGold = new THREE.Mesh(
+    new THREE.RingGeometry(1.5, 6.0, 32),
+    new THREE.MeshBasicMaterial({ color: 0xffd185, side: THREE.DoubleSide })
+  );
+  overheadGold.position.set(0, 12, 0);
+  overheadGold.rotation.x = Math.PI / 2;
+  envScene.add(overheadGold);
 
-// === 1. Exact 0-Offset Circular Projection Gauze (圆形纱幕：正顶标定 0 偏心贴合主圆台金边) ===
-function createGauzeSystem() {
-  const group = new THREE.Group();
-  const radius = STAGE_R;
-  const maxDrop = CEIL_Y - (STAGE.y + 0.08);
+  const lanternRing = new THREE.Mesh(
+    new THREE.RingGeometry(8.0, 15.0, 48),
+    new THREE.MeshBasicMaterial({ color: 0x991810, side: THREE.DoubleSide })
+  );
+  lanternRing.position.set(0, 11, 0);
+  lanternRing.rotation.x = Math.PI / 2;
+  envScene.add(lanternRing);
 
-  const trackMat = new THREE.MeshStandardMaterial({ color: 0x263032, metalness: 0.42, roughness: 0.36 });
-  const topRing = new THREE.Mesh(new THREE.TorusGeometry(radius + 0.05, 0.055, 12, 72), trackMat);
-  topRing.rotation.x = Math.PI / 2;
-  topRing.position.set(STAGE.x, CEIL_Y, STAGE.z);
-  group.add(topRing);
+  const screenBand = new THREE.Mesh(
+    new THREE.CylinderGeometry(16, 16, 4.5, 48, 1, true, Math.PI * 0.45, Math.PI * 1.1),
+    new THREE.MeshBasicMaterial({ color: 0x6e2812, side: THREE.BackSide })
+  );
+  screenBand.position.set(0, 5.5, 0);
+  envScene.add(screenBand);
 
-  const botRingMat = new THREE.MeshBasicMaterial({ color: 0xf6cf80, transparent: true, opacity: 0.0, depthWrite: false });
-  const botRing = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.036, 12, 72), botRingMat);
-  botRing.rotation.x = Math.PI / 2;
-  botRing.position.set(STAGE.x, CEIL_Y - 0.12, STAGE.z);
-  botRing.renderOrder = 21;
-  group.add(botRing);
+  const warmFloor = new THREE.Mesh(
+    new THREE.CircleGeometry(14, 32),
+    new THREE.MeshBasicMaterial({ color: 0x26170b })
+  );
+  warmFloor.rotation.x = -Math.PI / 2;
+  warmFloor.position.set(0, -1, 0);
+  envScene.add(warmFloor);
 
-  const gauzeUniforms = { uTime: { value: 0 }, uProgress: { value: 0 } };
-  const gauzeMat = new THREE.ShaderMaterial({
-    uniforms: gauzeUniforms,
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.NormalBlending,
-    vertexShader: `
-      varying vec2 vUv; varying vec3 vNormalW; varying vec3 vPosW;
-      uniform float uTime; uniform float uProgress;
-      void main() {
-        vUv = uv; vec3 p = position;
-        float sway = sin(uv.x * 18.8495 + uTime * 1.35) * 0.032 * (1.0 - uv.y) * uProgress;
-        p.x += normal.x * sway; p.z += normal.z * sway;
-        vec4 wp = modelMatrix * vec4(p, 1.0);
-        vPosW = wp.xyz; vNormalW = normalize(mat3(modelMatrix) * normal);
-        gl_Position = projectionMatrix * viewMatrix * wp;
-      }
-    `,
-    fragmentShader: `
-      varying vec2 vUv; varying vec3 vNormalW; varying vec3 vPosW;
-      uniform float uTime; uniform float uProgress;
-      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float noise(vec2 p) {
-        vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y);
-      }
-      void main() {
-        vec3 V = normalize(cameraPosition - vPosW);
-        float fresnel = pow(1.0 - abs(dot(normalize(vNormalW), V)), 1.35);
-        float weave = 0.88 + 0.12 * sin(vUv.x * 360.0);
-        float n1 = noise(vec2(vUv.x * 10.0 + uTime * 0.09, vUv.y * 5.0 - uTime * 0.14));
-        float n2 = noise(vec2(vUv.x * 22.0 - uTime * 0.06, vUv.y * 12.0));
-        float peak1 = 0.22 + 0.14 * sin(vUv.x * 12.566 + 0.7) + 0.06 * sin(vUv.x * 25.13);
-        float peak2 = 0.44 + 0.12 * sin(vUv.x * 18.849 - 1.1) + 0.05 * n1;
-        float ridge1 = smoothstep(peak1 + 0.05, peak1 - 0.02, vUv.y) * smoothstep(0.0, 0.08, vUv.y);
-        float ridgeLine1 = exp(-abs(vUv.y - peak1) * 34.0);
-        float ridgeLine2 = exp(-abs(vUv.y - peak2) * 28.0);
-        float shimmer = pow(max(0.0, n2), 3.2) * (0.45 + 0.55 * sin(uTime * 2.4 + vUv.x * 24.0));
-        vec3 color = mix(vec3(0.07, 0.23, 0.26), vec3(0.28, 0.85, 0.78) * 0.86, ridge1 * 0.65 + n1 * 0.35);
-        color += vec3(0.28, 0.85, 0.78) * (fresnel * 0.92 + ridgeLine2 * 0.72);
-        color += vec3(0.98, 0.80, 0.42) * (ridgeLine1 * 0.95 + shimmer * 0.85);
-        float edgeFade = smoothstep(0.0, 0.03, vUv.y) * smoothstep(1.0, 0.94, vUv.y);
-        float alpha = (0.16 + 0.42 * fresnel + 0.18 * ridge1 + 0.24 * ridgeLine1 + 0.14 * ridgeLine2 + 0.10 * n1) * weave * edgeFade * uProgress;
-        gl_FragColor = vec4(color, clamp(alpha, 0.0, 0.72));
-      }
-    `,
-  });
-  const cylGeo = new THREE.CylinderGeometry(radius, radius, 1.0, 72, 24, true);
-  cylGeo.translate(0, -0.5, 0);
-  const curtain = new THREE.Mesh(cylGeo, gauzeMat);
-  curtain.position.set(STAGE.x, CEIL_Y, STAGE.z);
-  curtain.visible = false;
-  curtain.renderOrder = 20;
-  group.add(curtain);
-
-  const haloUniforms = { uOpacity: { value: 0 } };
-  const haloMat = new THREE.ShaderMaterial({
-    uniforms: haloUniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-    vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-    fragmentShader: `
-      varying vec2 vUv; uniform float uOpacity;
-      void main() {
-        float d = length((vUv - 0.5) * 2.0);
-        float ring = exp(-pow((d - 0.78) * 7.5, 2.0));
-        vec3 col = mix(vec3(0.32, 0.88, 0.80), vec3(0.98, 0.80, 0.44), ring * 0.45);
-        gl_FragColor = vec4(col, ring * uOpacity * 0.48);
-      }
-    `,
-  });
-  const stageHalo = new THREE.Mesh(new THREE.PlaneGeometry(radius * 2.75, radius * 2.75), haloMat);
-  stageHalo.rotation.x = -Math.PI / 2;
-  stageHalo.position.set(STAGE.x, STAGE.y + 0.08, STAGE.z);
-  stageHalo.renderOrder = 19;
-  group.add(stageHalo);
-
-  scene.add(group);
-  return {
-    update(p, t) {
-      gauzeUniforms.uTime.value = t;
-      gauzeUniforms.uProgress.value = p;
-      const vis = p > 0.01;
-      topRing.visible = vis; curtain.visible = vis; botRing.visible = vis; stageHalo.visible = vis;
-      const dropH = Math.max(0.15, maxDrop * p);
-      curtain.scale.set(1, dropH, 1);
-      botRing.position.y = CEIL_Y - dropH;
-      botRingMat.opacity = p * 0.90;
-      haloUniforms.uOpacity.value = Math.max(0, (p - 0.40) / 0.60);
-    },
-  };
-}
-
-// === 2. Central Circular CNC Aerial Wire Rig (中央环形威亚：1:1 对标《泉城欧乐堡-大河上下》8 点螺旋威亚结构) ===
-function createCircularWireSystem() {
-  const root = new THREE.Group();
-  root.position.set(STAGE.x, 0, STAGE.z);
-  const ringY = CEIL_Y - 0.22;
-  const rIn = 2.65;
-  const rTrack = 2.90;
-  const rOut = 3.16;
-
-  const trussMat = new THREE.MeshStandardMaterial({ color: 0x2c363b, metalness: 0.48, roughness: 0.36 });
-  const fasciaMat = new THREE.MeshStandardMaterial({ color: 0x526064, metalness: 0.32, roughness: 0.45 });
-  const trolleyMat = new THREE.MeshStandardMaterial({
-    color: 0x38464c, metalness: 0.45, roughness: 0.32, emissive: 0x0b2224, emissiveIntensity: 0.4,
-  });
-  const goldMat = new THREE.MeshStandardMaterial({
-    color: 0xe6b556, metalness: 0.48, roughness: 0.26, emissive: 0x624008, emissiveIntensity: 0.7,
-  });
-  const cableMat = new THREE.MeshBasicMaterial({
-    color: 0xdcf4ff, transparent: true, opacity: 0.72, depthWrite: false,
-  });
-
-  // Concentric circular open-lattice box truss ring + 16 radial bracing spokes (cleanly outside R=2.145 gauze!)
-  const ringGroup = new THREE.Group();
-  ringGroup.position.y = ringY;
-  for (const r of [rIn, rTrack, rOut]) {
-    const t = new THREE.Mesh(new THREE.TorusGeometry(r, r === rTrack ? 0.052 : 0.036, 10, 72), r === rOut ? fasciaMat : trussMat);
-    t.rotation.x = Math.PI / 2;
-    ringGroup.add(t);
-  }
-  for (let k = 0; k < 16; k++) {
-    const a = (k / 16) * Math.PI * 2;
-    const spoke = new THREE.Mesh(new THREE.BoxGeometry(rOut - rIn, 0.045, 0.045), trussMat);
-    spoke.position.set(Math.cos(a) * rTrack, 0, Math.sin(a) * rTrack);
-    spoke.rotation.y = -a;
-    ringGroup.add(spoke);
-    // Radial hoist motor housing bay
-    const bay = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.16), trussMat);
-    bay.position.set(Math.cos(a) * (rOut + 0.06), 0.04, Math.sin(a) * (rOut + 0.06));
-    bay.rotation.y = -a;
-    ringGroup.add(bay);
-  }
-  root.add(ringGroup);
-
-  // 8 synchronized orbiting CNC hoist trolleys + 8 vertical parallel steel wires + gold swivel shrouds + aerial harnesses
-  const flyers = [];
-  const wireGeo = new THREE.CylinderGeometry(0.011, 0.011, 1.0, 6);
-  wireGeo.translate(0, -0.5, 0);
-  const shroudGeo = new THREE.ConeGeometry(0.045, 0.24, 10);
-  const harnessGeo = new THREE.TorusGeometry(0.18, 0.032, 10, 24);
-
-  for (let i = 0; i < 8; i++) {
-    const trolley = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.18), trolleyMat);
-    trolley.position.y = ringY - 0.08;
-    root.add(trolley);
-
-    const wire = new THREE.Mesh(wireGeo, cableMat);
-    wire.position.y = ringY - 0.12;
-    wire.renderOrder = 18;
-    wire.visible = false;
-    root.add(wire);
-
-    const rigPoint = new THREE.Group();
-    const shroud = new THREE.Mesh(shroudGeo, goldMat);
-    shroud.position.y = 0.14;
-    rigPoint.add(shroud);
-    const harness = new THREE.Mesh(harnessGeo, goldMat);
-    harness.rotation.x = Math.PI * 0.35;
-    rigPoint.add(harness);
-    // Subtle warm aerial pin-spot glow + short flowing silk-ribbon indicator on each flying point (1:1《大河上下》clean 8-wire helix, ZERO sci-fi wire loop!)
-    const halo = new THREE.Mesh(
-      new THREE.SphereGeometry(0.085, 10, 10),
-      new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false })
-    );
-    halo.renderOrder = 19;
-    rigPoint.add(halo);
-    rigPoint.visible = false;
-    root.add(rigPoint);
-
-    flyers.push({ i, trolley, wire, rigPoint });
-  }
-
-  scene.add(root);
-  return {
-    update(p, t) {
-      const active = p > 0.01;
-      cableMat.opacity = p * 0.82;
-      const spin = t * 0.42;
-
-      for (const f of flyers) {
-        const frac = f.i / 8.0;
-        const ang = spin + frac * Math.PI * 2;
-        const x = Math.cos(ang) * rTrack;
-        const z = Math.sin(ang) * rTrack;
-        f.trolley.position.set(x, ringY - 0.08, z);
-        f.trolley.rotation.y = -ang;
-
-        f.wire.visible = active;
-        f.rigPoint.visible = active;
-        if (!active) continue;
-
-        // Rotating descending-to-ascending 3D helix matching《大河上下》: 8 flyers spaced smoothly from Y=1.9 to Y=8.6
-        const helixWave = 0.5 + 0.5 * Math.sin(frac * Math.PI * 2 - t * 0.55);
-        const dropLen = p * (1.8 + helixWave * 7.2);
-        const yPoint = Math.max(1.65, ringY - 0.12 - dropLen);
-        const actualLen = Math.max(0.15, (ringY - 0.12) - yPoint);
-
-        f.wire.position.set(x, ringY - 0.12, z);
-        f.wire.scale.set(1, actualLen, 1);
-
-        f.rigPoint.position.set(x, yPoint, z);
-        f.rigPoint.rotation.y = -ang + Math.PI * 0.5;
-        f.rigPoint.rotation.z = Math.sin(t * 1.1 + f.i * 0.9) * 0.32;
-      }
-    },
-  };
-}
-
-// === 3. Authentic Stage Transparent LED Ice-Screens + 5 Under-Bridge Robotic Arms (桥上＋桥下双空间展阵) ===
-function createTrueIceScreenSystem() {
-  const root = new THREE.Group();
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0x2c393e, metalness: 0.35, roughness: 0.42 });
-  const armMat = new THREE.MeshStandardMaterial({ color: 0x344349, metalness: 0.38, roughness: 0.38 });
-  const servoMat = new THREE.MeshStandardMaterial({
-    color: 0xdca854, metalness: 0.45, roughness: 0.28, emissive: 0x452d0a, emissiveIntensity: 0.55,
-  });
-  const baseYaw = Math.atan2(BRIDGE_FRONT.x, BRIDGE_FRONT.z);
-  const screenW = 1.44;
-  const screenH = 2.26;
-  const units = [];
-
-  for (let i = 0; i < 5; i++) {
-    const frac = 0.09 + i * 0.205;
-    const anchorPos = new THREE.Vector3().lerpVectors(BRIDGE_L, BRIDGE_R, frac);
-    anchorPos.y -= 0.44; // Mounted strictly UNDER the bare bridge steel girder
-
-    const unitGroup = new THREE.Group();
-    unitGroup.position.copy(anchorPos);
-    unitGroup.rotation.y = baseYaw;
-
-    const baseMount = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.28), armMat);
-    unitGroup.add(baseMount);
-    const shoulder = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.20, 14), servoMat);
-    shoulder.rotation.z = Math.PI / 2;
-    shoulder.position.y = -0.09;
-    unitGroup.add(shoulder);
-
-    const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.082, 1.0), armMat);
-    upperArm.geometry.translate(0, 0, 0.5);
-    unitGroup.add(upperArm);
-
-    const elbow = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.16, 14), servoMat);
-    elbow.rotation.z = Math.PI / 2;
-    unitGroup.add(elbow);
-
-    const foreArm = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.062, 1.0), armMat);
-    foreArm.geometry.translate(0, 0, 0.5);
-    unitGroup.add(foreArm);
-
-    // Pivot panelHolder at the MID-BACK or BOTTOM power bar so screens can reach BOTH high above AND cleanly below bridge!
-    const panelHolder = new THREE.Group();
-    const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.12, 12), servoMat);
-    panelHolder.add(wrist);
-
-    const powerBar = new THREE.Mesh(new THREE.BoxGeometry(screenW, 0.085, 0.060), frameMat);
-    powerBar.position.y = 0.065;
-    panelHolder.add(powerBar);
-    const topBar = new THREE.Mesh(new THREE.BoxGeometry(screenW, 0.022, 0.032), frameMat);
-    topBar.position.y = 0.11 + screenH;
-    panelHolder.add(topBar);
-    const leftBar = new THREE.Mesh(new THREE.BoxGeometry(0.022, screenH, 0.032), frameMat);
-    leftBar.position.set(-screenW * 0.5 + 0.011, 0.11 + screenH * 0.5, 0);
-    panelHolder.add(leftBar);
-    const rightBar = new THREE.Mesh(new THREE.BoxGeometry(0.022, screenH, 0.032), frameMat);
-    rightBar.position.set(screenW * 0.5 - 0.011, 0.11 + screenH * 0.5, 0);
-    panelHolder.add(rightBar);
-
-    const iceUniforms = { uTime: { value: 0 }, uActive: { value: 0 }, uIndex: { value: i / 4.0 } };
-    const iceMat = new THREE.ShaderMaterial({
-      uniforms: iceUniforms,
-      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.NormalBlending,
-      vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-      fragmentShader: `
-        varying vec2 vUv; uniform float uTime; uniform float uActive; uniform float uIndex;
-        void main() {
-          float rowF = fract(vUv.y * 30.0);
-          float barCore = smoothstep(0.39, 0.44, rowF) * smoothstep(0.61, 0.56, rowF);
-          float barBloom = exp(-pow((rowF - 0.5) * 4.2, 2.0));
-          float colF = fract(vUv.x * 54.0);
-          float ledDot = smoothstep(0.12, 0.34, colF) * smoothstep(0.88, 0.66, colF);
-          float gx = uIndex * 0.78 + vUv.x * 0.22;
-          float ridge1 = 0.30 + 0.18 * sin(gx * 7.2 + uTime * 0.75) + 0.07 * cos(gx * 15.0 - uTime * 0.5);
-          float ridge2 = 0.54 + 0.14 * sin(gx * 10.5 - uTime * 0.62) + 0.05 * sin(gx * 21.0);
-          float ribbon = 0.76 + 0.10 * sin(gx * 9.0 + uTime * 1.15);
-          float mFill = smoothstep(ridge1 + 0.04, ridge1 - 0.02, vUv.y);
-          float line1 = exp(-abs(vUv.y - ridge1) * 24.0);
-          float line2 = exp(-abs(vUv.y - ridge2) * 20.0);
-          float goldRib = exp(-abs(vUv.y - ribbon) * 20.0);
-          float sparkle = pow(max(0.0, sin(gx * 44.0 + uTime * 2.8) * cos(vUv.y * 30.0 - uTime * 1.6)), 5.0);
-          float contentEnergy = clamp(mFill * 0.78 + line1 + line2 + goldRib + sparkle, 0.0, 1.0);
-          vec3 pcbOff = vec3(0.07, 0.10, 0.12);
-          vec3 ledColor = mix(vec3(0.02, 0.24, 0.30), vec3(0.05, 0.74, 0.68), mFill);
-          ledColor += vec3(0.18, 0.96, 0.92) * (line1 * 1.15 + line2 * 0.90);
-          ledColor += vec3(1.0, 0.78, 0.22) * (goldRib * 1.35 + sparkle * 1.45);
-          float mask = max(barCore, barBloom * contentEnergy * uActive * 0.75);
-          if (mask < 0.02) discard;
-          vec3 finalRgb = mix(pcbOff, ledColor * (0.72 + 0.45 * ledDot), uActive * (0.20 + 0.80 * contentEnergy));
-          float alphaOff = barCore * 0.19;
-          float alphaOn = clamp(barCore * 0.22 + mask * contentEnergy * 0.88, 0.0, 0.94);
-          gl_FragColor = vec4(finalRgb, mix(alphaOff, alphaOn, uActive));
-        }
-      `,
-    });
-    const screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(screenW - 0.045, screenH - 0.02), iceMat);
-    screenMesh.position.y = 0.11 + screenH * 0.5;
-    screenMesh.renderOrder = 15;
-    panelHolder.add(screenMesh);
-
-    unitGroup.add(panelHolder);
-    root.add(unitGroup);
-    units.push({ i, upperArm, elbow, foreArm, panelHolder, iceUniforms });
-  }
-
-  scene.add(root);
-  const zAxis = new THREE.Vector3(0, 0, 1);
-  const segDir = new THREE.Vector3();
-  const origin = new THREE.Vector3(0, -0.09, 0);
-
-  return {
-    update(p, t) {
-      for (const u of units) {
-        u.iceUniforms.uTime.value = t;
-        u.iceUniforms.uActive.value = p;
-        const isLower = (u.i === 1 || u.i === 3); // Alternating panels flip 180 deg & hang cleanly BELOW bridge over the emerald pool!
-        const waveY = Math.sin(t * 0.72 + u.i * 1.35) * 0.42 * p;
-        const waveZ = Math.cos(t * 0.65 + u.i * 0.95) * 0.30 * p;
-
-        // Above-bridge & below-bridge full spatial envelope:
-        // Panels 0,2,4 rise ABOVE bridge held by bottom bar; panels 1,3 roll wrist 180 deg and hang BELOW bridge held cleanly by TOP bar (ZERO arm crossing the LED face!)
-        const activeY = isLower ? -0.42 : 0.95;
-        const targetY = 0.52 * (1 - p) + activeY * p + waveY;
-        const targetZ = 0.16 + p * (isLower ? 1.55 : 2.35) + waveZ;
-        const elbowPos = new THREE.Vector3(
-          0,
-          isLower ? (-0.28 * p + targetY * 0.45) : (-0.32 * p + targetY * 0.35),
-          targetZ * 0.48 + 0.18
-        );
-        const wristPos = new THREE.Vector3(0, targetY, targetZ);
-
-        u.upperArm.position.copy(origin);
-        segDir.subVectors(elbowPos, origin);
-        u.upperArm.quaternion.setFromUnitVectors(zAxis, segDir.clone().normalize());
-        u.upperArm.scale.set(1, 1, Math.max(0.15, segDir.length()));
-
-        u.elbow.position.copy(elbowPos);
-
-        u.foreArm.position.copy(elbowPos);
-        segDir.subVectors(wristPos, elbowPos);
-        u.foreArm.quaternion.setFromUnitVectors(zAxis, segDir.clone().normalize());
-        u.foreArm.scale.set(1, 1, Math.max(0.15, segDir.length()));
-
-        u.panelHolder.position.copy(wristPos);
-        u.panelHolder.rotation.z = isLower ? Math.PI * p : 0;
-        u.panelHolder.rotation.y = (u.i - 2) * -0.13 * p;
-        u.panelHolder.rotation.x = (isLower ? 0.06 : -0.05) * p + Math.sin(t * 0.7 + u.i) * 0.04 * p;
-      }
-    },
-  };
-}
-
-// === 4. Realistic Anthracite-Slate + 3-Stage Telescoping Hydraulic + X-Scissor Stage Lifts (8座暗钢液压剪叉青石升台) ===
-function makeSlateTileTex() {
-  const sc = document.createElement("canvas");
-  sc.width = sc.height = 256;
-  const ctx = sc.getContext("2d");
-  ctx.fillStyle = "#2b3036";
-  ctx.fillRect(0, 0, 256, 256);
-  for (let y = 0; y < 256; y += 32) {
-    for (let x = 0; x < 256; x += 32) {
-      const v = 64 + Math.floor(Math.random() * 24);
-      ctx.fillStyle = `rgb(${v + 2},${v + 1},${v})`;
-      ctx.fillRect(x + 1, y + 1, 30, 30);
-    }
-  }
-  const tex = new THREE.CanvasTexture(sc);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  const tex = pmrem.fromScene(envScene, 0.04).texture;
+  pmrem.dispose();
   return tex;
 }
+scene.environment = createTheaterEnvMap();
 
-function createScissorLiftsSystem() {
-  const group = new THREE.Group();
-  const slateMat = new THREE.MeshStandardMaterial({ map: makeSlateTileTex(), roughness: 0.74, metalness: 0.10 });
-  const rimMat = new THREE.MeshStandardMaterial({ color: 0x22272e, roughness: 0.48, metalness: 0.36 });
-  const collarMat = new THREE.MeshStandardMaterial({ color: 0x2a3036, roughness: 0.60, metalness: 0.28 });
-  const pitWallMat = new THREE.MeshStandardMaterial({ color: 0x0b0e12, roughness: 0.90, metalness: 0.18, side: THREE.DoubleSide });
-  const pitFloorMat = new THREE.MeshStandardMaterial({ color: 0x07090c, roughness: 0.94, metalness: 0.12 });
-  const railMat = new THREE.MeshStandardMaterial({ color: 0x38414c, roughness: 0.42, metalness: 0.44 });
-  const colOuterMat = new THREE.MeshStandardMaterial({ color: 0x252a32, metalness: 0.44, roughness: 0.38 });
-  const colInnerMat = new THREE.MeshStandardMaterial({ color: 0x3b424d, metalness: 0.48, roughness: 0.32 });
-  const scissorMat = new THREE.MeshStandardMaterial({ color: 0x2f353e, metalness: 0.44, roughness: 0.36 });
-  const pinMat = new THREE.MeshStandardMaterial({ color: 0x8e96a0, metalness: 0.50, roughness: 0.28 });
-  const ledMat = new THREE.MeshBasicMaterial({
-    color: 0xf4c870, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false,
-  });
-  const pitGlowMat = new THREE.MeshBasicMaterial({
-    color: 0xd8a856, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false,
-  });
+// ---------------------------------------------------------------------------
+// Asset Loading with Clean Progress Bar
+// ---------------------------------------------------------------------------
+const manager = new THREE.LoadingManager();
+manager.onProgress = (_url, loaded, total) => {
+  const pct = Math.min(99, Math.round((loaded / Math.max(1, total)) * 100));
+  barFillEl.style.width = `${pct}%`;
+  loadPctEl.textContent = `加载场景贴图 ${pct}%`;
+};
+manager.onLoad = () => {
+  barFillEl.style.width = "100%";
+  loadPctEl.textContent = "场景就绪";
+  setTimeout(() => loaderEl.classList.add("hidden"), 220);
+  setTimeout(() => hintEl.classList.add("fade"), 4500);
+};
 
-  const PIT_DEPTH = 0.88;
-
-  const lifts = LIFT_PITS.map((cfg) => {
-    const unit = new THREE.Group();
-    unit.position.set(cfg.pos[0], cfg.pos[1], cfg.pos[2]);
-
-    // 1) PERMANENT recessed dark mechanical stage-lift pit housing seated flush inside the excavated SPZ cylinder!
-    const collarOut = cfg.kind === "audience" ? cfg.r + 0.18 : cfg.r + 0.15;
-    const collarShape = new THREE.Shape();
-    collarShape.absarc(0, 0, collarOut, 0, Math.PI * 2, false);
-    const holePath = new THREE.Path();
-    holePath.absarc(0, 0, cfg.r * 0.97, 0, Math.PI * 2, true);
-    collarShape.holes.push(holePath);
-    const collarDepth = cfg.kind === "audience" ? 0.24 : 0.12;
-    const collarGeo = new THREE.ExtrudeGeometry(collarShape, { depth: collarDepth, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 2, curveSegments: 32 });
-    collarGeo.rotateX(Math.PI / 2);
-    const collar = new THREE.Mesh(collarGeo, collarMat);
-    collar.position.y = 0.05;
-    unit.add(collar);
-
-    // Deep opaque dark mechanical pit shaft wall + bottom floor (ZERO see-through void, ZERO old stone pad!)
-    const pitShaft = new THREE.Mesh(new THREE.CylinderGeometry(cfg.r * 0.98, cfg.r * 0.98, PIT_DEPTH, 32, 1, true), pitWallMat);
-    pitShaft.position.y = -PIT_DEPTH * 0.5;
-    unit.add(pitShaft);
-
-    const pitFloor = new THREE.Mesh(new THREE.CylinderGeometry(cfg.r * 0.99, cfg.r * 0.99, 0.06, 28), pitFloorMat);
-    pitFloor.position.y = -PIT_DEPTH;
-    unit.add(pitFloor);
-
-    // 4 vertical steel guide rails mounted inside the dark pit shaft wall
-    for (let k = 0; k < 4; k++) {
-      const a = (k / 4) * Math.PI * 2 + Math.PI * 0.25;
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.05, PIT_DEPTH * 0.92, 0.05), railMat);
-      rail.position.set(Math.cos(a) * cfg.r * 0.92, -PIT_DEPTH * 0.48, Math.sin(a) * cfg.r * 0.92);
-      rail.rotation.y = -a;
-      unit.add(rail);
-    }
-
-    // Subtle warm recessed pit-lip safety glow (activates when deck rises out of pit)
-    const pitGlow = new THREE.Mesh(new THREE.RingGeometry(cfg.r * 0.86, cfg.r * 0.97, 32), pitGlowMat);
-    pitGlow.rotation.x = -Math.PI / 2;
-    pitGlow.position.y = -0.02;
-    pitGlow.renderOrder = 15;
-    unit.add(pitGlow);
-
-    // 2) 3-stage telescoping dark-gunmetal hydraulic Spiralift column anchored on the recessed pit floor!
-    const mechGroup = new THREE.Group();
-    const col1 = new THREE.Mesh(new THREE.CylinderGeometry(cfg.r * 0.30, cfg.r * 0.33, 1.0, 20), colOuterMat);
-    col1.geometry.translate(0, 0.5, 0);
-    const col2 = new THREE.Mesh(new THREE.CylinderGeometry(cfg.r * 0.22, cfg.r * 0.24, 1.0, 20), colInnerMat);
-    col2.geometry.translate(0, 0.5, 0);
-    const col3 = new THREE.Mesh(new THREE.CylinderGeometry(cfg.r * 0.15, cfg.r * 0.16, 1.0, 18), colOuterMat);
-    col3.geometry.translate(0, 0.5, 0);
-    mechGroup.add(col1, col2, col3);
-
-    // Dual dark-steel X-scissor stabilizer bars with steel pivot pins rising from inside the pit
-    const armGeo = new THREE.BoxGeometry(0.052, 0.078, 1.0);
-    const pinGeo = new THREE.CylinderGeometry(0.034, 0.034, 0.10, 10);
-    pinGeo.rotateZ(Math.PI / 2);
-    const arms = [];
-    for (let side of [-1, 1]) {
-      const a1 = new THREE.Mesh(armGeo, scissorMat);
-      const a2 = new THREE.Mesh(armGeo, scissorMat);
-      const pin = new THREE.Mesh(pinGeo, pinMat);
-      a1.position.x = side * cfg.r * 0.42;
-      a2.position.x = side * cfg.r * 0.42;
-      pin.position.x = side * cfg.r * 0.42;
-      mechGroup.add(a1, a2, pin);
-      arms.push({ a1, a2, pin });
-    }
-    mechGroup.position.y = -PIT_DEPTH + 0.04;
-    unit.add(mechGroup);
-
-    // 3) THE ACTUAL STAGE DECK: sits FLUSH in the pit collar when lowered (p=0), and RISES UP cleanly revealing the empty dark pit well when active (p>0)!
-    const cap = new THREE.Group();
-    const apron = new THREE.Mesh(new THREE.CylinderGeometry(cfg.r * 0.94, cfg.r * 0.91, 0.15, 28), rimMat);
-    apron.position.y = -0.075;
-    cap.add(apron);
-    const topDisc = new THREE.Mesh(new THREE.CylinderGeometry(cfg.r * 0.915, cfg.r * 0.925, 0.045, 28), slateMat);
-    topDisc.position.y = 0.015;
-    cap.add(topDisc);
-    const ledRing = new THREE.Mesh(new THREE.TorusGeometry(cfg.r * 0.925, 0.014, 8, 40), ledMat);
-    ledRing.rotation.x = Math.PI / 2;
-    ledRing.position.y = 0.038;
-    ledRing.renderOrder = 16;
-    cap.add(ledRing);
-
-    unit.add(cap);
-    group.add(unit);
-    return { cfg, unit, mechGroup, col1, col2, col3, arms, cap };
-  });
-
-  // ALWAYS visible so flush pit covers sit seamlessly in the 8 excavated SPZ pits and rise smoothly without duplicating anything!
-  group.visible = true;
-  scene.add(group);
-  return {
-    update(p, t) {
-      ledMat.opacity = 0.14 + p * 0.78;
-      pitGlowMat.opacity = p * 0.36;
-      const showMech = p > 0.02;
-      for (const item of lifts) {
-        const breathe = Math.sin(t * 0.85 + item.cfg.phase) * 0.035 * p;
-        const deckY = 0.01 + item.cfg.rise * p + breathe;
-        item.cap.position.y = deckY;
-        item.mechGroup.visible = showMech;
-        if (!showMech) continue;
-        const totalH = Math.max(0.20, deckY + PIT_DEPTH - 0.12);
-        item.col1.scale.set(1, totalH * 0.46, 1);
-        item.col2.scale.set(1, totalH * 0.74, 1);
-        item.col3.scale.set(1, totalH * 0.98, 1);
-        const span = item.cfg.r * 0.82;
-        const diag = Math.hypot(span, totalH);
-        const ang = Math.atan2(totalH, span);
-        for (const pair of item.arms) {
-          pair.a1.position.y = totalH * 0.5;
-          pair.a1.rotation.x = ang;
-          pair.a1.scale.set(1, 1, diag);
-          pair.a2.position.y = totalH * 0.5;
-          pair.a2.rotation.x = -ang;
-          pair.a2.scale.set(1, 1, diag);
-          pair.pin.position.y = totalH * 0.5;
-        }
-      }
-    },
-  };
-}
-
-// === 5. Right Cliff Option-1 Pavilion Live Shadow-Play Performance (右亭二层高空动态剪影) ===
-function createPavilionShadowSystem() {
-  const group = new THREE.Group();
-  const tex = new THREE.TextureLoader().load("./assets/tex_pavilion_shadow_play.png");
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const shadowUniforms = { uTex: { value: tex }, uTime: { value: 0 }, uProgress: { value: 0 } };
-  const shadowMat = new THREE.ShaderMaterial({
-    uniforms: shadowUniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.NormalBlending,
-    vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-    fragmentShader: `
-      varying vec2 vUv; uniform sampler2D uTex; uniform float uTime; uniform float uProgress;
-      void main() {
-        vec2 uv = vUv;
-        float isRight = smoothstep(0.42, 0.54, vUv.x);
-        float bodyHeight = smoothstep(0.08, 0.88, vUv.y);
-        float swayL = sin(uTime * 1.45) * 0.014 * bodyHeight * (1.0 - isRight);
-        float swayR = sin(uTime * 1.85 + 0.8) * 0.024 * bodyHeight * isRight;
-        float sleeveWave = sin(vUv.x * 16.0 - uTime * 3.2) * 0.016 * isRight * smoothstep(0.32, 0.82, vUv.y);
-        uv.x += swayL + swayR;
-        uv.y += sleeveWave + sin(uTime * 2.1) * 0.008 * isRight;
-        vec4 s = texture2D(uTex, clamp(uv, 0.0, 1.0));
-        float frameMask = smoothstep(0.0, 0.04, vUv.x) * smoothstep(1.0, 0.96, vUv.x) *
-                          smoothstep(0.0, 0.06, vUv.y) * smoothstep(1.0, 0.94, vUv.y);
-        float candle = 0.92 + 0.08 * sin(uTime * 3.8 + vUv.x * 4.0);
-        vec3 col = mix(vec3(1.0, 0.76, 0.36) * candle, vec3(0.07, 0.04, 0.02), s.a * 0.94);
-        gl_FragColor = vec4(col, clamp((0.18 + s.a * 0.80) * frameMask * uProgress, 0.0, 0.94));
-      }
-    `,
-  });
-  const shadowMesh = new THREE.Mesh(new THREE.PlaneGeometry(PAV_WIN_W, PAV_WIN_H), shadowMat);
-  shadowMesh.position.copy(PAV_WIN_POS).addScaledVector(PAV_WIN_NORM, 0.28);
-  shadowMesh.lookAt(shadowMesh.position.clone().add(PAV_WIN_NORM));
-  shadowMesh.renderOrder = 17;
-  shadowMesh.visible = false;
-  group.add(shadowMesh);
-  scene.add(group);
-  return {
-    update(p, t) {
-      shadowUniforms.uTime.value = t;
-      shadowUniforms.uProgress.value = p;
-      shadowMesh.visible = p > 0.01;
-    },
-  };
-}
-
-// === 6. South 180° Direction-A Show Activation (南侧演艺激活：题诗＋百寿图＋山隙透光＋柔边光束) ===
-function createSouthShowSystem() {
-  const group = new THREE.Group();
-  const texLoader = new THREE.TextureLoader();
-  const uniformsList = [];
-  function makeScrimProjection(texUrl, centerPos, normalDir, w, h) {
-    const tex = texLoader.load(texUrl);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const u = { uTex: { value: tex }, uTime: { value: 0 }, uProgress: { value: 0 } };
-    uniformsList.push(u);
-    const mat = new THREE.ShaderMaterial({
-      uniforms: u, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-      vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-      fragmentShader: `
-        varying vec2 vUv; uniform sampler2D uTex; uniform float uTime; uniform float uProgress;
-        void main() {
-          vec4 c = texture2D(uTex, vUv);
-          float sweep = 0.90 + 0.18 * sin(vUv.x * 5.0 - uTime * 1.1 + vUv.y * 2.0);
-          float vx = smoothstep(0.0, 0.06, vUv.x) * smoothstep(1.0, 0.94, vUv.x);
-          float vy = smoothstep(0.0, 0.07, vUv.y) * smoothstep(1.0, 0.93, vUv.y);
-          gl_FragColor = vec4(c.rgb * sweep * 1.15, c.a * vx * vy * uProgress * 0.98);
-        }
-      `,
-    });
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
-    mesh.position.copy(centerPos).addScaledVector(normalDir, 0.45);
-    mesh.lookAt(mesh.position.clone().add(normalDir));
-    mesh.visible = false;
-    mesh.renderOrder = 16;
-    group.add(mesh);
-    return mesh;
+const texLoader = new THREE.TextureLoader(manager);
+const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+function loadTex(file, srgb = true, wrapRepeat = false) {
+  const t = texLoader.load(`./assets/${file}?v=60`);
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = maxAniso;
+  if (wrapRepeat) {
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
   }
-  const seScrim = makeScrimProjection("./assets/tex_south_scrim_left_poem.png", SE_MID, SE_NORM, 6.75, 4.95);
-  const swScrim = makeScrimProjection("./assets/tex_south_scrim_right_baishou.png", SW_MID, SW_NORM, 6.75, 4.95);
+  return t;
+}
 
-  const cleftUniforms = { uTime: { value: 0 }, uProgress: { value: 0 } };
-  const cleftMat = new THREE.ShaderMaterial({
-    uniforms: cleftUniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-    vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-    fragmentShader: `
-      varying vec2 vUv; uniform float uTime; uniform float uProgress;
-      void main() {
-        float beam = exp(-pow((vUv.x - 0.5) * 4.2, 2.0));
-        float vert = smoothstep(0.0, 0.20, vUv.y) * smoothstep(1.0, 0.16, vUv.y);
-        float mist = 0.80 + 0.20 * sin(vUv.y * 9.0 - uTime * 1.2);
-        vec3 col = mix(vec3(0.32, 0.84, 0.78), vec3(1.0, 0.80, 0.44), 1.0 - vUv.y * 0.65);
-        gl_FragColor = vec4(col, beam * vert * mist * uProgress * 0.72);
-      }
-    `,
+const texLed = loadTex("tex_led_screen.jpg", true, false);
+const texStageAlbedo = loadTex("tex_stage_drum_albedo.jpg", true, false);
+const texStageBump = loadTex("tex_stage_drum_bump.jpg", false, false);
+const texCrownAlbedo = loadTex("tex_ceiling_crown_albedo.jpg", true, false);
+const texCrownBump = loadTex("tex_ceiling_crown_bump.jpg", false, false);
+const texWalkway = loadTex("tex_walkway_drum.jpg", true, true);
+const texWalkwayBump = loadTex("tex_walkway_bump.jpg", false, true);
+const texLantern = loadTex("tex_lantern.jpg", true, false);
+const texTable = loadTex("tex_table_wood.jpg", true, true);
+const texGlow = loadTex("tex_glow.png", true, false);
+const texMist = loadTex("tex_mist.png", true, false);
+
+// ---------------------------------------------------------------------------
+// Lighting Rig (Supports 3 Modes: 红金开场 / 暗场聚焦 / 全厅勘察)
+// ---------------------------------------------------------------------------
+const hemiLight = new THREE.HemisphereLight(0x46221c, 0x160d09, 0.72);
+scene.add(hemiLight);
+
+const centerSpot = new THREE.SpotLight(0xffcb78, 220, 32, Math.PI * 0.24, 0.58, 1.35);
+centerSpot.position.set(0, 12.6, 0);
+centerSpot.target.position.set(0, 0.4, 0);
+scene.add(centerSpot);
+scene.add(centerSpot.target);
+
+const stageWarmKey = new THREE.PointLight(0xffb858, 42, 22, 1.5);
+stageWarmKey.position.set(0, 4.8, 2.2);
+scene.add(stageWarmKey);
+
+const crownUplight = new THREE.PointLight(0xffb456, 36, 18, 1.4);
+crownUplight.position.set(0, 8.2, 0);
+scene.add(crownUplight);
+
+// Crimson lantern atmospheric bounce lights around the upper canopy
+const crimsonLights = [];
+for (let i = 0; i < 6; i++) {
+  const a = (i / 6) * Math.PI * 2 + 0.25;
+  const pl = new THREE.PointLight(0xe02818, 28, 24, 1.55);
+  pl.position.set(Math.cos(a) * 11.8, 10.6, Math.sin(a) * 11.8);
+  scene.add(pl);
+  crimsonLights.push(pl);
+}
+
+// Subtle warm banquet fill lights so empty wooden tables & copper hotpots read cleanly
+const seatFillLights = [];
+for (let i = 0; i < 4; i++) {
+  const a = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
+  const fl = new THREE.PointLight(0xffa64a, 14, 24, 1.6);
+  fl.position.set(Math.cos(a) * 13.5, 4.8, Math.sin(a) * 13.5);
+  scene.add(fl);
+  seatFillLights.push(fl);
+}
+
+const inspectLight = new THREE.DirectionalLight(0xfff1dc, 0.0);
+inspectLight.position.set(6, 16, 12);
+scene.add(inspectLight);
+
+// ---------------------------------------------------------------------------
+// 1. Dark Black-Box Circular Arena Shell & Structural Ceiling Truss
+// ---------------------------------------------------------------------------
+function buildHallShell() {
+  const group = new THREE.Group();
+
+  const shellMat = new THREE.MeshStandardMaterial({
+    color: 0x0c090a,
+    roughness: 0.92,
+    metalness: 0.08,
+    side: THREE.BackSide,
   });
-  const cleftBeam = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 8.8), cleftMat);
-  cleftBeam.position.copy(CLEFT_POS);
-  cleftBeam.lookAt(0, 5.2, -12.0);
-  cleftBeam.visible = false;
-  cleftBeam.renderOrder = 15;
-  group.add(cleftBeam);
+  const wall = new THREE.Mesh(
+    new THREE.CylinderGeometry(HALL_R, HALL_R, HALL_H, 72, 1, true),
+    shellMat
+  );
+  wall.position.y = HALL_H * 0.5;
+  group.add(wall);
 
-  const beams = [];
-  const beamGeo = new THREE.ConeGeometry(1.85, 11.5, 32, 1, true);
-  beamGeo.translate(0, -5.75, 0);
-  const beamMat = new THREE.ShaderMaterial({
-    uniforms: { uOpacity: { value: 0 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+  // Dark acoustic roof deck
+  const roof = new THREE.Mesh(
+    new THREE.CircleGeometry(HALL_R + 0.4, 72),
+    new THREE.MeshStandardMaterial({ color: 0x070506, roughness: 0.95 })
+  );
+  roof.rotation.x = Math.PI / 2;
+  roof.position.y = HALL_H;
+  group.add(roof);
+
+  // Dark floor basin underneath entire venue
+  const basin = new THREE.Mesh(
+    new THREE.CircleGeometry(HALL_R + 0.4, 72),
+    new THREE.MeshStandardMaterial({ color: 0x080708, roughness: 0.9 })
+  );
+  basin.rotation.x = -Math.PI / 2;
+  basin.position.y = -0.35;
+  group.add(basin);
+
+  // Matte black architectural acoustic ribs along perimeter wall
+  const ribGeo = new THREE.BoxGeometry(0.32, HALL_H, 0.48);
+  const ribMat = new THREE.MeshStandardMaterial({ color: 0x151112, roughness: 0.82, metalness: 0.25 });
+  const ribCount = 36;
+  const ribs = new THREE.InstancedMesh(ribGeo, ribMat, ribCount);
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < ribCount; i++) {
+    const a = (i / ribCount) * Math.PI * 2;
+    dummy.position.set(Math.cos(a) * (HALL_R - 0.18), HALL_H * 0.5, Math.sin(a) * (HALL_R - 0.18));
+    dummy.rotation.set(0, -a, 0);
+    dummy.updateMatrix();
+    ribs.setMatrixAt(i, dummy.matrix);
+  }
+  group.add(ribs);
+
+  // Overhead dark steel space-frame roof trusses (visible softly behind crimson lanterns)
+  const trussMat = new THREE.MeshStandardMaterial({ color: 0x191516, roughness: 0.55, metalness: 0.72 });
+  for (let r of [11.5, 16.4, 19.6]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.12, 8, 72), trussMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 13.65;
+    group.add(ring);
+  }
+  const spokeGeo = new THREE.BoxGeometry(0.18, 0.26, HALL_R * 1.94);
+  for (let i = 0; i < 6; i++) {
+    const spoke = new THREE.Mesh(spokeGeo, trussMat);
+    spoke.position.y = 13.78;
+    spoke.rotation.y = (i / 6) * Math.PI;
+    group.add(spoke);
+  }
+
+  scene.add(group);
+}
+
+// ---------------------------------------------------------------------------
+// 2. Curved Panoramic LED Screen (Ref1 Width/Height Band + Ref2 Artwork)
+// ---------------------------------------------------------------------------
+let ledScreenMat;
+function buildCurvedLedScreen() {
+  const group = new THREE.Group();
+
+  // CylinderGeometry angle theta=0 is +Z, PI is -Z.
+  // So spanning [PI - LED_ARC/2, PI + LED_ARC/2] centers dead-on at -Z (12 o'clock)!
+  const thetaStart = Math.PI - LED_ARC * 0.5;
+  const segs = 128;
+  const geo = new THREE.CylinderGeometry(LED_R, LED_R, LED_H, segs, 1, true, thetaStart, LED_ARC);
+  // Flip UV horizontally so inner BackSide reads left-to-right ("八桂大宴" NOT mirrored!)
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) {
+    uv.setX(i, 1.0 - uv.getX(i));
+  }
+  uv.needsUpdate = true;
+
+  ledScreenMat = new THREE.MeshBasicMaterial({
+    map: texLed,
+    side: THREE.BackSide,
+    toneMapped: true,
+  });
+  const screenMesh = new THREE.Mesh(geo, ledScreenMat);
+  screenMesh.position.y = LED_Y_CENTER;
+  group.add(screenMesh);
+
+  // Matte black precision top & bottom curved aluminum LED bezels
+  const bezelMat = new THREE.MeshStandardMaterial({ color: 0x100c0d, roughness: 0.45, metalness: 0.78 });
+  for (const dy of [-LED_H * 0.5 - 0.1, LED_H * 0.5 + 0.1]) {
+    const railGeo = new THREE.CylinderGeometry(LED_R - 0.06, LED_R - 0.06, 0.22, segs, 1, true, thetaStart - 0.015, LED_ARC + 0.03);
+    const rail = new THREE.Mesh(railGeo, bezelMat);
+    rail.position.y = LED_Y_CENTER + dy;
+    group.add(rail);
+  }
+  // Curved dark backing shell right behind the LED screen
+  const backShell = new THREE.Mesh(
+    new THREE.CylinderGeometry(LED_R + 0.18, LED_R + 0.18, LED_H + 0.36, segs, 1, true, thetaStart - 0.015, LED_ARC + 0.03),
+    bezelMat
+  );
+  backShell.position.y = LED_Y_CENTER;
+  group.add(backShell);
+
+  scene.add(group);
+}
+
+// ---------------------------------------------------------------------------
+// 3. Central Dry Bronze-Drum Stage + Animated Inner Lift Platform
+// ---------------------------------------------------------------------------
+let liftGroup;
+function buildCentralStage() {
+  const group = new THREE.Group();
+
+  // Main bronze-drum deck (100% dry stage, elevated cleanly above skirt rim -> ZERO Z-fighting!)
+  const deckGeo = new THREE.CircleGeometry(STAGE_R, 96);
+  const deckMat = new THREE.MeshStandardMaterial({
+    map: texStageAlbedo,
+    bumpMap: texStageBump,
+    bumpScale: 0.11,
+    metalness: 0.56,
+    roughness: 0.34,
+    emissive: new THREE.Color(0x52310d),
+    emissiveIntensity: 0.48,
+  });
+  const deck = new THREE.Mesh(deckGeo, deckMat);
+  deck.rotation.x = -Math.PI / 2;
+  deck.position.y = STAGE_Y + 0.015;
+  group.add(deck);
+
+  // Sculpted open-ended bronze outer skirt descending into the water moat (openEnded=true eliminates any cap Z-fighting!)
+  const skirtMat = new THREE.MeshStandardMaterial({
+    color: 0x3f2812,
+    metalness: 0.74,
+    roughness: 0.36,
+  });
+  const skirt = new THREE.Mesh(
+    new THREE.CylinderGeometry(STAGE_R, STAGE_R + 0.24, STAGE_Y + 0.36, 96, 1, true),
+    skirtMat
+  );
+  skirt.position.y = (STAGE_Y - 0.36) * 0.5;
+  group.add(skirt);
+
+  // Stepped burnished bronze outer lip ring + recessed warm under-lip LED glow
+  const lipRing = new THREE.Mesh(
+    new THREE.TorusGeometry(STAGE_R + 0.03, 0.075, 16, 112),
+    new THREE.MeshStandardMaterial({ color: 0xc49042, metalness: 0.82, roughness: 0.28 })
+  );
+  lipRing.rotation.x = Math.PI / 2;
+  lipRing.position.y = STAGE_Y - 0.02;
+  group.add(lipRing);
+
+  const underGlow = new THREE.Mesh(
+    new THREE.TorusGeometry(STAGE_R + 0.1, 0.04, 12, 112),
+    new THREE.MeshBasicMaterial({ color: 0xffb34d })
+  );
+  underGlow.rotation.x = Math.PI / 2;
+  underGlow.position.y = STAGE_Y - 0.16;
+  group.add(underGlow);
+
+  // Inner Raised Circular Lift Platform (default +0.34m, lifts up to +1.42m!)
+  liftGroup = new THREE.Group();
+  const liftDeck = new THREE.Mesh(
+    new THREE.CircleGeometry(CENTER_LIFT_R, 72),
+    new THREE.MeshStandardMaterial({
+      map: texStageAlbedo,
+      bumpMap: texStageBump,
+      bumpScale: 0.085,
+      metalness: 0.62,
+      roughness: 0.30,
+      emissive: new THREE.Color(0x5e380e),
+      emissiveIntensity: 0.50,
+    })
+  );
+  liftDeck.rotation.x = -Math.PI / 2;
+  liftDeck.position.y = 0.015;
+  liftGroup.add(liftDeck);
+
+  // Inner platform drum column & stepped bronze rings (openEnded=true avoids top cap overlap!)
+  const liftBody = new THREE.Mesh(
+    new THREE.CylinderGeometry(CENTER_LIFT_R, CENTER_LIFT_R + 0.14, 1.85, 72, 1, true),
+    new THREE.MeshStandardMaterial({
+      color: 0x5c3a18,
+      metalness: 0.74,
+      roughness: 0.34,
+      emissive: new THREE.Color(0x2c1706),
+      emissiveIntensity: 0.42,
+    })
+  );
+  liftBody.position.y = -0.92;
+  liftGroup.add(liftBody);
+
+  const liftMidBand = new THREE.Mesh(
+    new THREE.TorusGeometry(CENTER_LIFT_R + 0.055, 0.04, 12, 80),
+    new THREE.MeshStandardMaterial({ color: 0xc99342, metalness: 0.84, roughness: 0.26 })
+  );
+  liftMidBand.rotation.x = Math.PI / 2;
+  liftMidBand.position.y = -0.62;
+  liftGroup.add(liftMidBand);
+
+  const liftCollar1 = new THREE.Mesh(
+    new THREE.TorusGeometry(CENTER_LIFT_R + 0.02, 0.055, 14, 80),
+    new THREE.MeshStandardMaterial({ color: 0xe6b55c, metalness: 0.85, roughness: 0.24 })
+  );
+  liftCollar1.rotation.x = Math.PI / 2;
+  liftCollar1.position.y = -0.02;
+  liftGroup.add(liftCollar1);
+
+  const liftGlowRing = new THREE.Mesh(
+    new THREE.TorusGeometry(CENTER_LIFT_R + 0.07, 0.032, 10, 80),
+    new THREE.MeshBasicMaterial({ color: 0xffc668 })
+  );
+  liftGlowRing.rotation.x = Math.PI / 2;
+  liftGlowRing.position.y = -0.18;
+  liftGroup.add(liftGlowRing);
+
+  liftGroup.position.y = STAGE_Y + 0.34;
+  group.add(liftGroup);
+
+  // Fixed stepped decorative base ring around center lift
+  const baseStep = new THREE.Mesh(
+    new THREE.CylinderGeometry(CENTER_LIFT_R + 0.34, CENTER_LIFT_R + 0.44, 0.14, 72),
+    new THREE.MeshStandardMaterial({ color: 0x5c3c1b, metalness: 0.72, roughness: 0.35 })
+  );
+  baseStep.position.y = STAGE_Y + 0.07;
+  group.add(baseStep);
+
+  scene.add(group);
+}
+
+// ---------------------------------------------------------------------------
+// 4. Circular Reflective Water Moat (Custom GLSL Shader) + Low-Lying Mist (雾森)
+// ---------------------------------------------------------------------------
+let waterUniforms;
+let mistGroup;
+const mistSprites = [];
+
+function buildWaterMoatAndMist() {
+  waterUniforms = {
+    uTime: { value: 0 },
+    uCrimsonBoost: { value: 1.0 },
+  };
+
+  const waterGeo = new THREE.RingGeometry(MOAT_INNER_R - 0.15, MOAT_OUTER_R + 0.15, 128, 12);
+  const waterMat = new THREE.ShaderMaterial({
+    uniforms: waterUniforms,
     vertexShader: `
-      varying vec2 vUv; varying vec3 vNormalW; varying vec3 vPosW;
+      varying vec3 vWorldPos;
       void main() {
-        vUv = uv; vec4 wp = modelMatrix * vec4(position, 1.0);
-        vPosW = wp.xyz; vNormalW = normalize(mat3(modelMatrix) * normal);
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
         gl_Position = projectionMatrix * viewMatrix * wp;
       }
     `,
     fragmentShader: `
-      varying vec2 vUv; varying vec3 vNormalW; varying vec3 vPosW; uniform float uOpacity;
+      uniform float uTime;
+      uniform float uCrimsonBoost;
+      varying vec3 vWorldPos;
       void main() {
-        vec3 V = normalize(cameraPosition - vPosW);
-        float softEdge = pow(abs(dot(normalize(vNormalW), V)), 2.5);
-        float fade = smoothstep(0.0, 0.72, vUv.y) * smoothstep(1.0, 0.86, vUv.y);
-        vec3 col = mix(vec3(0.40, 0.86, 0.82), vec3(0.98, 0.82, 0.52), vUv.y);
-        gl_FragColor = vec4(col, fade * softEdge * uOpacity * 0.16);
+        vec2 p = vWorldPos.xz;
+        float r = length(p);
+        float a = atan(p.y, p.x);
+
+        // Multi-scale concentric & subtle wind ripples
+        float w1 = sin(r * 5.8 - uTime * 1.35 + sin(a * 6.0) * 0.45);
+        float w2 = sin(p.x * 2.6 + p.y * 2.1 + uTime * 0.95);
+        float w3 = cos(r * 11.5 + a * 4.0 - uTime * 1.75);
+        float ripple = (w1 * 0.48 + w2 * 0.32 + w3 * 0.20);
+
+        vec3 N = normalize(vec3(ripple * 0.075, 1.0, (w2 - w3) * 0.065));
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.1);
+
+        // Deep obsidian mirror water base
+        vec3 col = vec3(0.014, 0.015, 0.020);
+
+        // Golden central stage rim reflection hugging inner shore
+        float innerGlow = exp(-max(r - 5.85, 0.0) * 1.15);
+        col += vec3(0.86, 0.56, 0.20) * innerGlow * (0.34 + 0.22 * ripple);
+
+        // Crimson ceiling lantern shimmer reflected across the dark moat (matching Ref2!)
+        float crimsonShimmer = (0.35 + 0.65 * pow(max(0.0, ripple * 0.5 + 0.5), 2.0));
+        float radialBand = smoothstep(5.9, 7.1, r) * (1.0 - smoothstep(8.4, 9.2, r) * 0.35);
+        col += vec3(0.56, 0.065, 0.055) * fresnel * crimsonShimmer * radialBand * 1.85 * uCrimsonBoost;
+
+        // Warm gold specular glints from stage & overhead spotlights
+        vec3 L1 = normalize(vec3(0.0, 11.5, -2.0) - vWorldPos);
+        vec3 H1 = normalize(L1 + V);
+        float spec1 = pow(max(dot(N, H1), 0.0), 36.0);
+        col += vec3(1.0, 0.78, 0.42) * spec1 * 0.95;
+
+        // Subtle pale mist reflection hugging outer curb only
+        float outerShore = smoothstep(8.45, 9.15, r);
+        col += vec3(0.18, 0.14, 0.14) * outerShore * 0.25;
+
+        gl_FragColor = vec4(col, 0.97);
       }
     `,
+    transparent: true,
   });
-  for (let i = 0; i < 6; i++) {
-    const ang = (i / 6) * Math.PI * 2 + 0.35;
-    const b = new THREE.Mesh(beamGeo, beamMat);
-    b.position.set(STAGE.x + Math.cos(ang) * 4.2, CEIL_Y - 0.1, STAGE.z + Math.sin(ang) * 4.2);
-    b.userData = { ang };
-    b.visible = false;
-    b.renderOrder = 14;
-    group.add(b);
-    beams.push(b);
+
+  const water = new THREE.Mesh(waterGeo, waterMat);
+  water.rotation.x = -Math.PI / 2;
+  water.position.y = 0.02;
+  scene.add(water);
+
+  // Outer moat stone/bronze retaining curb
+  const curb = new THREE.Mesh(
+    new THREE.CylinderGeometry(MOAT_OUTER_R + 0.32, MOAT_OUTER_R + 0.32, 0.56, 112, 1, true),
+    new THREE.MeshStandardMaterial({ color: 0x261d17, roughness: 0.72, metalness: 0.32, side: THREE.DoubleSide })
+  );
+  curb.position.y = 0.28;
+  scene.add(curb);
+
+  const curbTop = new THREE.Mesh(
+    new THREE.RingGeometry(MOAT_OUTER_R, MOAT_OUTER_R + 0.42, 112),
+    new THREE.MeshStandardMaterial({ color: 0x453120, roughness: 0.52, metalness: 0.55 })
+  );
+  curbTop.rotation.x = -Math.PI / 2;
+  curbTop.position.y = 0.56;
+  scene.add(curbTop);
+
+  // Soft warm mist-slot rim glow tucked along outer water edge
+  const moatRimLight = new THREE.Mesh(
+    new THREE.TorusGeometry(MOAT_OUTER_R + 0.02, 0.032, 10, 112),
+    new THREE.MeshBasicMaterial({ color: 0xdba05c })
+  );
+  moatRimLight.rotation.x = Math.PI / 2;
+  moatRimLight.position.y = 0.52;
+  scene.add(moatRimLight);
+
+  // Low-lying White Mist (雾森) drifting softly in wispy bands so dark reflective crimson-gold water shines through!
+  mistGroup = new THREE.Group();
+  const count = isMobile ? 44 : 64;
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.18;
+    // Cluster softly near inner stage edge and outer moat curb, leaving middle water reflections open!
+    const nearInner = i % 2 === 0;
+    const radius = nearInner
+      ? MOAT_INNER_R + 0.38 + Math.random() * 1.05
+      : MOAT_OUTER_R - 0.35 - Math.random() * 0.95;
+    const mat = new THREE.SpriteMaterial({
+      map: texMist,
+      color: i % 3 === 0 ? 0xf2c8be : 0xdde0e6,
+      transparent: true,
+      opacity: 0.085 + Math.random() * 0.075,
+      depthWrite: false,
+    });
+    const sp = new THREE.Sprite(mat);
+    const scale = 1.9 + Math.random() * 1.45;
+    sp.scale.set(scale * 1.55, scale * 0.44, 1);
+    const baseY = 0.14 + Math.random() * 0.18;
+    sp.position.set(Math.cos(angle) * radius, baseY, Math.sin(angle) * radius);
+    mistGroup.add(sp);
+    mistSprites.push({
+      sprite: sp,
+      baseAngle: angle,
+      radius,
+      baseY,
+      speed: (0.016 + Math.random() * 0.018) * (i % 2 === 0 ? 1 : -1),
+      bobPhase: Math.random() * Math.PI * 2,
+      baseOpacity: mat.opacity,
+    });
   }
+  scene.add(mistGroup);
+}
+
+// ---------------------------------------------------------------------------
+// 5. Radial Ornate Bronze-Drum Walkways (5 aisles matching Ref2)
+// ---------------------------------------------------------------------------
+function buildWalkways() {
+  const group = new THREE.Group();
+  const curbMat = new THREE.MeshStandardMaterial({ color: 0x5c3d1e, metalness: 0.72, roughness: 0.35 });
+
+  for (const w of WALKWAYS) {
+    // Part A: Flat ornate bronze bridge over the water moat (R = 5.75 .. 9.40)
+    const bridgeLen = 9.45 - 5.72;
+    const bridgeTex = texWalkway.clone();
+    bridgeTex.needsUpdate = true;
+    bridgeTex.repeat.set(1, bridgeLen / w.width * 0.75);
+    const bridgeBump = texWalkwayBump.clone();
+    bridgeBump.needsUpdate = true;
+    bridgeBump.repeat.copy(bridgeTex.repeat);
+
+    const bridgeMat = new THREE.MeshStandardMaterial({
+      map: bridgeTex,
+      bumpMap: bridgeBump,
+      bumpScale: 0.055,
+      metalness: 0.56,
+      roughness: 0.38,
+      emissive: new THREE.Color(0x361e08),
+      emissiveIntensity: 0.32,
+    });
+
+    const bridgeGroup = new THREE.Group();
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(w.width, 0.16, bridgeLen), bridgeMat);
+    slab.position.set(0, STAGE_Y - 0.075, (5.72 + 9.45) * 0.5);
+    bridgeGroup.add(slab);
+
+    // Side bronze trims
+    for (const sx of [-w.width * 0.5 - 0.06, w.width * 0.5 + 0.06]) {
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.2, bridgeLen), curbMat);
+      trim.position.set(sx, STAGE_Y - 0.05, (5.72 + 9.45) * 0.5);
+      bridgeGroup.add(trim);
+    }
+
+    // Part B: Tiered sloping bronze walkway continuing smoothly up through the 6 audience rings (R = 9.40 .. rEnd)
+    // Built as an exact trapezoidal wedge underneath so NOTHING ever pokes above the golden walkway deck!
+    const rStart = 9.38;
+    const slopeLen = w.rEnd - rStart;
+    const yStart = STAGE_Y;
+    const yEnd = TIER_BASE_Y + (TIER_COUNT - 1) * TIER_STEP_Y + 0.08;
+    const slopeRise = yEnd - yStart;
+    const slopeHyp = Math.hypot(slopeLen, slopeRise);
+    const slopePitch = Math.atan2(slopeRise, slopeLen);
+
+    const slopeTex = texWalkway.clone();
+    slopeTex.needsUpdate = true;
+    slopeTex.repeat.set(1, (slopeHyp / w.width) * 0.72);
+    const slopeBump = texWalkwayBump.clone();
+    slopeBump.needsUpdate = true;
+    slopeBump.repeat.copy(slopeTex.repeat);
+    const slopeMat = new THREE.MeshStandardMaterial({
+      map: slopeTex,
+      bumpMap: slopeBump,
+      bumpScale: 0.055,
+      metalness: 0.56,
+      roughness: 0.38,
+      emissive: new THREE.Color(0x42260b),
+      emissiveIntensity: 0.36,
+    });
+
+    const ramp = new THREE.Mesh(new THREE.BoxGeometry(w.width, 0.14, slopeHyp), slopeMat);
+    ramp.position.set(0, (yStart + yEnd) * 0.5 - 0.04, rStart + slopeLen * 0.5);
+    ramp.rotation.x = -slopePitch;
+    bridgeGroup.add(ramp);
+
+    // Side bronze trims along the sloped walkway
+    for (const sx of [-w.width * 0.5 - 0.05, w.width * 0.5 + 0.05]) {
+      const sTrim = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.18, slopeHyp), curbMat);
+      sTrim.position.set(sx, (yStart + yEnd) * 0.5 - 0.02, rStart + slopeLen * 0.5);
+      sTrim.rotation.x = -slopePitch;
+      bridgeGroup.add(sTrim);
+    }
+
+    // Exact trapezoidal under-wedge flush BELOW the ramp (zero protrusion!)
+    const wedgeShape = new THREE.Shape();
+    wedgeShape.moveTo(rStart, 0.0);
+    wedgeShape.lineTo(w.rEnd, 0.0);
+    wedgeShape.lineTo(w.rEnd, yEnd - 0.10);
+    wedgeShape.lineTo(rStart, yStart - 0.10);
+    wedgeShape.closePath();
+    const wedgeGeo = new THREE.ExtrudeGeometry(wedgeShape, {
+      depth: w.width + 0.16,
+      bevelEnabled: false,
+    });
+    // ExtrudeGeometry puts shape in XY and extrudes along +Z; rotate so shape X->+Z, Y->+Y, Z->X centered!
+    wedgeGeo.translate(0, 0, -(w.width + 0.16) * 0.5);
+    wedgeGeo.rotateY(-Math.PI / 2);
+    const rampBase = new THREE.Mesh(
+      wedgeGeo,
+      new THREE.MeshStandardMaterial({ color: 0x16100f, roughness: 0.86 })
+    );
+    bridgeGroup.add(rampBase);
+
+    // Rotate bridgeGroup so local +Z points along angle w.angle in XZ (x=cos, z=sin)
+    bridgeGroup.rotation.y = Math.atan2(Math.cos(w.angle), Math.sin(w.angle));
+    group.add(bridgeGroup);
+  }
+
   scene.add(group);
-  return {
-    update(p, t, extraGlow) {
-      const showVis = p > 0.008;
-      seScrim.visible = showVis; swScrim.visible = showVis; cleftBeam.visible = showVis;
-      for (const u of uniformsList) { u.uTime.value = t; u.uProgress.value = p; }
-      cleftUniforms.uTime.value = t; cleftUniforms.uProgress.value = p;
-      const beamLvl = Math.max(p, extraGlow);
-      beamMat.uniforms.uOpacity.value = beamLvl;
-      for (const b of beams) {
-        b.visible = beamLvl > 0.01;
-        const sway = Math.sin(t * 0.65 + b.userData.ang * 2.0) * 0.16;
-        b.rotation.z = Math.cos(b.userData.ang) * 0.32 + sway;
-        b.rotation.x = Math.sin(b.userData.ang) * 0.32 + sway * 0.7;
-      }
-    },
-  };
 }
 
-// === Instantiate ALL 6 Live Stage Machinery Systems ===
-const gauzeSys  = createGauzeSystem();
-const wireSys   = createCircularWireSystem();
-const armsSys   = createTrueIceScreenSystem();
-const liftsSys  = createScissorLiftsSystem();
-const shadowSys = createPavilionShadowSystem();
-const southSys  = createSouthShowSystem();
+// ---------------------------------------------------------------------------
+// 6. 500-Seat Empty Tiered Circular Banquet Dining Arena (NO PEOPLE!)
+//    Curved risers + dark walnut brocade long tables + glowing copper hotpots + ~495 empty chairs
+// ---------------------------------------------------------------------------
+let hotpotGlowMat;
+function buildBanquetArena() {
+  const group = new THREE.Group();
 
-const state = {
-  gauze: false, wire: false, arms: false, lifts: false, shadow: false, south: false, autoOrbit: false,
-  gauzeP: 0, wireP: 0, armsP: 0, liftsP: 0, shadowP: 0, southP: 0,
-};
+  // Compute angular sectors cleanly between the 5 radial walkways
+  const sortedAngles = WALKWAYS.map((w) => ({
+    a: ((w.angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2),
+    halfW: w.width * 0.5 + 0.34,
+  })).sort((p, q) => p.a - q.a);
 
-let camTween = null;
-function flyToPreset(name, durationMs = 1100) {
-  const p = getPreset(name);
-  if (!p) return;
-  camTween = {
-    startPos: camera.position.clone(), endPos: p.pos.clone(),
-    startTarget: controls.target.clone(), endTarget: p.target.clone(),
-    t0: performance.now(), dur: durationMs,
-  };
-  document.querySelectorAll(".cam-btn[data-cam]").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.cam === name);
+  const riserMat = new THREE.MeshStandardMaterial({ color: 0x151110, roughness: 0.84, metalness: 0.12 });
+  const stepTrimMat = new THREE.MeshBasicMaterial({ color: 0x996b30 });
+  const tableTopMat = new THREE.MeshStandardMaterial({
+    map: texTable,
+    roughness: 0.38,
+    metalness: 0.14,
   });
-}
+  const tableApronMat = new THREE.MeshStandardMaterial({ color: 0x26150d, roughness: 0.62, metalness: 0.12 });
 
-function syncUI() {
-  document.getElementById("btn-gauze").classList.toggle("active", state.gauze);
-  document.getElementById("sub-gauze").textContent = state.gauze ? "降落透影" : "顶部收束";
-  document.getElementById("btn-wire").classList.toggle("active", state.wire);
-  document.getElementById("sub-wire").textContent = state.wire ? "螺旋盘旋" : "顶环待命";
-  document.getElementById("btn-arms").classList.toggle("active", state.arms);
-  document.getElementById("sub-arms").textContent = state.arms ? "桥上＋桥下" : "贴桥隐形";
-  document.getElementById("btn-lifts").classList.toggle("active", state.lifts);
-  document.getElementById("sub-lifts").textContent = state.lifts ? "8台升起" : "地井齐平";
-  document.getElementById("btn-shadow").classList.toggle("active", state.shadow);
-  document.getElementById("sub-shadow").textContent = state.shadow ? "剪影开演" : "静场暖窗";
-  document.getElementById("btn-south").classList.toggle("active", state.south);
-  document.getElementById("sub-south").textContent = state.south ? "题诗百寿" : "静场远山";
+  // Collect transforms for GPU-instanced chairs, copper hotpots, tableware, and warm tabletop glows
+  const chairMatrices = [];
+  const potMatrices = [];
+  const bowlMatrices = [];
+  const glowPositions = [];
+  const dummy = new THREE.Object3D();
 
-  const allOn = state.gauze && state.wire && state.arms && state.lifts && state.shadow && state.south;
-  document.getElementById("btn-all").classList.toggle("active", allOn);
-  const bOrb = document.getElementById("btn-orbit");
-  bOrb.classList.toggle("active", state.autoOrbit);
-  bOrb.textContent = state.autoOrbit ? "环绕:开" : "环绕:关";
-}
-
-document.getElementById("btn-gauze").addEventListener("click", () => { state.gauze = !state.gauze; syncUI(); });
-document.getElementById("btn-wire").addEventListener("click", () => { state.wire = !state.wire; syncUI(); });
-document.getElementById("btn-arms").addEventListener("click", () => { state.arms = !state.arms; syncUI(); });
-document.getElementById("btn-lifts").addEventListener("click", () => { state.lifts = !state.lifts; syncUI(); });
-document.getElementById("btn-shadow").addEventListener("click", () => {
-  state.shadow = !state.shadow;
-  syncUI();
-  if (state.shadow) flyToPreset("pavilion", 1100);
-});
-document.getElementById("btn-south").addEventListener("click", () => {
-  state.south = !state.south;
-  syncUI();
-  const lookDir = new THREE.Vector3();
-  camera.getWorldDirection(lookDir);
-  if (state.south && lookDir.z < 0.25) flyToPreset("south", 1200);
-});
-document.getElementById("btn-all").addEventListener("click", () => {
-  const next = !(state.gauze && state.wire && state.arms && state.lifts && state.shadow && state.south);
-  state.gauze = next; state.wire = next; state.arms = next; state.lifts = next; state.shadow = next; state.south = next;
-  state.autoOrbit = next;
-  syncUI();
-});
-document.querySelectorAll(".cam-btn[data-cam]").forEach((btn) => {
-  btn.addEventListener("click", () => { state.autoOrbit = false; syncUI(); flyToPreset(btn.dataset.cam); });
-});
-document.getElementById("btn-orbit").addEventListener("click", () => {
-  state.autoOrbit = !state.autoOrbit;
-  if (state.autoOrbit) controls.target.set(STAGE.x, 3.4, STAGE.z);
-  syncUI();
-});
-document.getElementById("btn-clean").addEventListener("click", () => {
-  const on = document.body.classList.toggle("clean-mode");
-  document.getElementById("btn-clean").textContent = on ? "显示操控" : "纯净观演";
-});
-controls.addEventListener("start", () => { camTween = null; });
-
-window.addEventListener("resize", () => {
-  camera.fov = isPortrait() ? 72 : 56;
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-});
-
-const clock = new THREE.Clock();
-function animate() {
-  requestAnimationFrame(animate);
-  const dt = Math.min(clock.getDelta(), 0.08);
-  const elapsed = clock.elapsedTime;
-  const rate = 1 - Math.exp(-2.8 * dt);
-
-  state.gauzeP  += ((state.gauze  ? 1 : 0) - state.gauzeP)  * rate;
-  state.wireP   += ((state.wire   ? 1 : 0) - state.wireP)   * rate;
-  state.armsP   += ((state.arms   ? 1 : 0) - state.armsP)   * rate;
-  state.liftsP  += ((state.lifts  ? 1 : 0) - state.liftsP)  * rate;
-  state.shadowP += ((state.shadow ? 1 : 0) - state.shadowP) * rate;
-  state.southP  += ((state.south  ? 1 : 0) - state.southP)  * rate;
-
-  if (camTween) {
-    const k = Math.min(1, (performance.now() - camTween.t0) / camTween.dur);
-    const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
-    camera.position.lerpVectors(camTween.startPos, camTween.endPos, e);
-    controls.target.lerpVectors(camTween.startTarget, camTween.endTarget, e);
-    if (k >= 1) camTween = null;
+  // Build curved segmented ring geometry helper in XZ plane (angle measured from +X toward +Z)
+  function makeArcStripGeo(rIn, rOut, yBottom, yTop, aStart, aEnd, segs) {
+    const shape = new THREE.Shape();
+    for (let i = 0; i <= segs; i++) {
+      const a = aStart + (i / segs) * (aEnd - aStart);
+      const x = Math.cos(a) * rOut;
+      const y = -Math.sin(a) * rOut; // Shape XY rotates -PI/2 around X -> world (x, z=-y)
+      if (i === 0) shape.moveTo(x, y);
+      else shape.lineTo(x, y);
+    }
+    for (let i = segs; i >= 0; i--) {
+      const a = aStart + (i / segs) * (aEnd - aStart);
+      shape.lineTo(Math.cos(a) * rIn, -Math.sin(a) * rIn);
+    }
+    shape.closePath();
+    const g = new THREE.ExtrudeGeometry(shape, { depth: yTop - yBottom, bevelEnabled: false, curveSegments: 1 });
+    g.rotateX(-Math.PI / 2);
+    g.translate(0, yBottom, 0);
+    // Clean cylindrical UV for wood & brocade runner texture
+    const pos = g.attributes.position;
+    const uv = g.attributes.uv;
+    for (let i = 0; i < pos.count; i++) {
+      const px = pos.getX(i);
+      const pz = pos.getZ(i);
+      const rr = Math.hypot(px, pz);
+      const ang = Math.atan2(pz, px);
+      uv.setXY(i, ang * 4.5, (rr - rIn) / Math.max(0.05, rOut - rIn));
+    }
+    uv.needsUpdate = true;
+    return g;
   }
 
-  controls.autoRotate = state.autoOrbit && !camTween;
-  controls.autoRotateSpeed = 0.72;
-  controls.update();
+  for (let tier = 0; tier < TIER_COUNT; tier++) {
+    const rIn = TIER_START_R + tier * TIER_DEPTH;
+    const rOut = rIn + TIER_DEPTH + 0.04;
+    const floorY = TIER_BASE_Y + tier * TIER_STEP_Y;
 
-  camera.position.x = THREE.MathUtils.clamp(camera.position.x, -8.8, 8.8);
-  camera.position.y = THREE.MathUtils.clamp(camera.position.y, 1.15, 10.2);
-  camera.position.z = THREE.MathUtils.clamp(camera.position.z, -21.2, 1.15);
+    for (let s = 0; s < sortedAngles.length; s++) {
+      const w0 = sortedAngles[s];
+      const w1 = sortedAngles[(s + 1) % sortedAngles.length];
+      let a0 = w0.a + Math.atan2(w0.halfW, rIn);
+      let a1 = (s + 1 < sortedAngles.length ? w1.a : w1.a + Math.PI * 2) - Math.atan2(w1.halfW, rIn);
+      if (a1 - a0 < 0.08) continue;
 
-  gauzeSys.update(state.gauzeP, elapsed);
-  wireSys.update(state.wireP, elapsed);
-  armsSys.update(state.armsP, elapsed);
-  liftsSys.update(state.liftsP, elapsed);
-  shadowSys.update(state.shadowP, elapsed);
-  southSys.update(state.southP, elapsed, Math.max(state.gauzeP, state.wireP, state.armsP) * 0.48);
+      const arcLen = (a1 - a0) * ((rIn + rOut) * 0.5);
+      const segs = Math.max(6, Math.round(arcLen / 0.85));
 
-  renderer.render(scene, camera);
+      // Tier stepped concrete/wood platform
+      const riser = new THREE.Mesh(makeArcStripGeo(rIn, rOut, 0.0, floorY, a0, a1, segs), riserMat);
+      group.add(riser);
+
+      // Subtle step nose warm bronze guide line
+      const trim = new THREE.Mesh(makeArcStripGeo(rIn, rIn + 0.05, floorY - 0.03, floorY + 0.01, a0, a1, segs), stepTrimMat);
+      group.add(trim);
+
+      // Curved long walnut dining table along the front inner side of the tier
+      const tIn = rIn + 0.14;
+      const tOut = rIn + 0.70;
+      const tableY = floorY + 0.74;
+      const tA0 = a0 + 0.015;
+      const tA1 = a1 - 0.015;
+      if (tA1 - tA0 < 0.06) continue;
+
+      const tTop = new THREE.Mesh(makeArcStripGeo(tIn, tOut, tableY - 0.06, tableY, tA0, tA1, segs), tableTopMat);
+      group.add(tTop);
+
+      // Front dark-wood apron skirt under table (hides guest legs cleanly like Ref2!)
+      const tApron = new THREE.Mesh(makeArcStripGeo(tIn + 0.02, tIn + 0.09, floorY, tableY - 0.06, tA0, tA1, segs), tableApronMat);
+      group.add(tApron);
+
+      // Place empty low-back dining chairs (~0.86m per seat -> ~500 total seats exact spec!) + copper hotpots!
+      const rChair = rIn + 1.06;
+      const seatArc = (tA1 - tA0) * rChair;
+      const seatsInSeg = Math.max(2, Math.floor(seatArc / 0.86));
+      const dAng = (tA1 - tA0) / seatsInSeg;
+
+      for (let k = 0; k < seatsInSeg; k++) {
+        const a = tA0 + (k + 0.5) * dAng;
+        const cx = Math.cos(a) * rChair;
+        const cz = Math.sin(a) * rChair;
+        dummy.position.set(cx, floorY, cz);
+        // Chair faces inward toward (0, floorY, 0)
+        dummy.rotation.set(0, Math.atan2(-cx, -cz), 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        chairMatrices.push(dummy.matrix.clone());
+
+        // Individual porcelain bowl / plate at every seat on table
+        const rBowl = tOut - 0.15;
+        dummy.position.set(Math.cos(a) * rBowl, tableY + 0.02, Math.sin(a) * rBowl);
+        dummy.rotation.set(0, 0, 0);
+        dummy.updateMatrix();
+        bowlMatrices.push(dummy.matrix.clone());
+
+        // Copper hotpot shared per ~2 seats (authentic Guangxi copper hotpot banquet!)
+        if (k % 2 === 0 || seatsInSeg === 2) {
+          const aPot = k + 1 < seatsInSeg ? a + dAng * 0.5 : a;
+          const rPot = (tIn + tOut) * 0.5 - 0.04;
+          const px = Math.cos(aPot) * rPot;
+          const pz = Math.sin(aPot) * rPot;
+          dummy.position.set(px, tableY, pz);
+          dummy.rotation.set(0, aPot, 0);
+          dummy.updateMatrix();
+          potMatrices.push(dummy.matrix.clone());
+          glowPositions.push(new THREE.Vector3(px, tableY + 0.24, pz));
+        }
+      }
+    }
+  }
+
+  // --- Instanced Empty Low-Back Banquet Chairs (wood frame + dark cushion, ZERO people!) ---
+  const chairWoodMat = new THREE.MeshStandardMaterial({ color: 0x26160e, roughness: 0.55, metalness: 0.15 });
+  const chairPadMat = new THREE.MeshStandardMaterial({ color: 0x3a1816, roughness: 0.78, metalness: 0.05 });
+
+  const seatGeo = new THREE.BoxGeometry(0.46, 0.07, 0.44);
+  seatGeo.translate(0, 0.45, 0);
+  const backGeo = new THREE.BoxGeometry(0.46, 0.40, 0.06);
+  backGeo.translate(0, 0.68, -0.20);
+  const legGeo = new THREE.BoxGeometry(0.42, 0.44, 0.40);
+  legGeo.translate(0, 0.22, 0);
+
+  const instSeat = new THREE.InstancedMesh(seatGeo, chairPadMat, chairMatrices.length);
+  const instBack = new THREE.InstancedMesh(backGeo, chairWoodMat, chairMatrices.length);
+  const instLeg = new THREE.InstancedMesh(legGeo, chairWoodMat, chairMatrices.length);
+  chairMatrices.forEach((m, i) => {
+    instSeat.setMatrixAt(i, m);
+    instBack.setMatrixAt(i, m);
+    instLeg.setMatrixAt(i, m);
+  });
+  group.add(instSeat, instBack, instLeg);
+
+  // --- Instanced Gleaming Copper Hotpots (铜锅) ---
+  const potPts = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.11, 0.0),
+    new THREE.Vector2(0.135, 0.07),
+    new THREE.Vector2(0.125, 0.13),
+    new THREE.Vector2(0.145, 0.145),
+    new THREE.Vector2(0.095, 0.19),
+    new THREE.Vector2(0.025, 0.215),
+    new THREE.Vector2(0.032, 0.24),
+    new THREE.Vector2(0.0, 0.245),
+  ];
+  const potGeo = new THREE.LatheGeometry(potPts, 16);
+  const potMat = new THREE.MeshStandardMaterial({
+    color: 0xd98b44,
+    metalness: 0.88,
+    roughness: 0.24,
+    emissive: new THREE.Color(0x5c2608),
+    emissiveIntensity: 0.42,
+  });
+  const instPot = new THREE.InstancedMesh(potGeo, potMat, potMatrices.length);
+  potMatrices.forEach((m, i) => instPot.setMatrixAt(i, m));
+  group.add(instPot);
+
+  // --- Instanced Porcelain Tableware Bowls ---
+  const bowlGeo = new THREE.CylinderGeometry(0.095, 0.065, 0.045, 12);
+  const bowlMat = new THREE.MeshStandardMaterial({
+    color: 0xe6ddd0,
+    roughness: 0.28,
+    metalness: 0.05,
+    emissive: new THREE.Color(0x261a10),
+    emissiveIntensity: 0.25,
+  });
+  const instBowl = new THREE.InstancedMesh(bowlGeo, bowlMat, bowlMatrices.length);
+  bowlMatrices.forEach((m, i) => instBowl.setMatrixAt(i, m));
+  group.add(instBowl);
+
+  // --- Warm Tabletop Candle/Copper-Pot Micro Glow Points (matching Ref2's starry banquet tables!) ---
+  const glowPosArr = new Float32Array(glowPositions.length * 3);
+  glowPositions.forEach((v, i) => {
+    glowPosArr[i * 3] = v.x;
+    glowPosArr[i * 3 + 1] = v.y;
+    glowPosArr[i * 3 + 2] = v.z;
+  });
+  const glowGeo = new THREE.BufferGeometry();
+  glowGeo.setAttribute("position", new THREE.BufferAttribute(glowPosArr, 3));
+  hotpotGlowMat = new THREE.PointsMaterial({
+    map: texGlow,
+    color: 0xffb250,
+    size: 0.72,
+    transparent: true,
+    opacity: 0.82,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    sizeAttenuation: true,
+  });
+  group.add(new THREE.Points(glowGeo, hotpotGlowMat));
+
+  scene.add(group);
+  return { seatCount: chairMatrices.length, potCount: potMatrices.length };
 }
-animate();
 
-window.__baguiV5 = {
-  isReady: () => splatLoaded,
-  setState: (opts) => {
-    if ("gauze"  in opts) { state.gauze  = !!opts.gauze;  state.gauzeP  = state.gauze  ? 1 : 0; }
-    if ("wire"   in opts) { state.wire   = !!opts.wire;   state.wireP   = state.wire   ? 1 : 0; }
-    if ("arms"   in opts) { state.arms   = !!opts.arms;   state.armsP   = state.arms   ? 1 : 0; }
-    if ("lifts"  in opts) { state.lifts  = !!opts.lifts;  state.liftsP  = state.lifts  ? 1 : 0; }
-    if ("shadow" in opts) { state.shadow = !!opts.shadow; state.shadowP = state.shadow ? 1 : 0; }
-    if ("south"  in opts) { state.south  = !!opts.south;  state.southP  = state.south  ? 1 : 0; }
-    if ("orbit"  in opts) { state.autoOrbit = !!opts.orbit; }
-    syncUI();
+// ---------------------------------------------------------------------------
+// 7. Overhead Sculpted Bronze-Drum Ceiling Crown + Outer Truss & Light Beams
+// ---------------------------------------------------------------------------
+let beamGroup;
+function buildCeilingCrownAndBeams() {
+  const group = new THREE.Group();
+
+  // Multi-tiered sculptural 3D Lathe profile for the antique-bronze drum crown (matching Ref1 & Ref2!)
+  const crownPts = [
+    new THREE.Vector2(CROWN_INNER_R, 0.52),
+    new THREE.Vector2(CROWN_INNER_R, -0.08),
+    new THREE.Vector2(CROWN_INNER_R + 0.22, -0.18),
+    new THREE.Vector2(CROWN_INNER_R + 0.52, -0.12),
+    new THREE.Vector2(CROWN_INNER_R + 0.72, 0.08),
+    new THREE.Vector2(CROWN_INNER_R + 1.05, 0.04),
+    new THREE.Vector2(CROWN_INNER_R + 1.25, 0.28),
+    new THREE.Vector2(CROWN_OUTER_R - 0.72, 0.42),
+    new THREE.Vector2(CROWN_OUTER_R - 0.42, 0.62),
+    new THREE.Vector2(CROWN_OUTER_R, 0.74),
+    new THREE.Vector2(CROWN_OUTER_R, 1.38),
+    new THREE.Vector2(CROWN_INNER_R, 1.38),
+  ];
+  const crownGeo = new THREE.LatheGeometry(crownPts, 112);
+  // Radial planar UV mapping so the concentric bronze-drum texture wraps perfectly!
+  const pos = crownGeo.attributes.position;
+  const uv = crownGeo.attributes.uv;
+  for (let i = 0; i < pos.count; i++) {
+    const px = pos.getX(i);
+    const pz = pos.getZ(i);
+    uv.setXY(i, 0.5 + (px / (CROWN_OUTER_R * 2.02)), 0.5 + (pz / (CROWN_OUTER_R * 2.02)));
+  }
+  uv.needsUpdate = true;
+
+  const crownMat = new THREE.MeshStandardMaterial({
+    map: texCrownAlbedo,
+    bumpMap: texCrownBump,
+    bumpScale: 0.16,
+    metalness: 0.74,
+    roughness: 0.36,
+    emissive: new THREE.Color(0x28180a),
+    emissiveIntensity: 0.22,
+  });
+  const crown = new THREE.Mesh(crownGeo, crownMat);
+  crown.position.y = CROWN_Y;
+  group.add(crown);
+
+  // Dark inner skylight drum well above the central hole
+  const well = new THREE.Mesh(
+    new THREE.CylinderGeometry(CROWN_INNER_R - 0.02, CROWN_INNER_R - 0.02, 2.8, 64, 1, true),
+    new THREE.MeshStandardMaterial({ color: 0x100b09, roughness: 0.85, side: THREE.BackSide })
+  );
+  well.position.y = CROWN_Y + 1.4;
+  group.add(well);
+
+  // Sculpted golden bronze accent rings on the underside of the crown
+  const goldTrimMat = new THREE.MeshStandardMaterial({ color: 0xd9a854, metalness: 0.86, roughness: 0.25 });
+  for (const [r, yOff, tube] of [
+    [CROWN_INNER_R + 0.14, -0.14, 0.075],
+    [CROWN_INNER_R + 1.05, 0.06, 0.08],
+    [CROWN_OUTER_R - 0.45, 0.56, 0.095],
+    [CROWN_OUTER_R + 0.04, 0.76, 0.09],
+  ]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 14, 112), goldTrimMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = CROWN_Y + yOff;
+    group.add(ring);
+  }
+
+  // Outer black steel lighting truss ring around crown + 28 stage spotlights
+  const trussMat = new THREE.MeshStandardMaterial({ color: 0x171516, metalness: 0.75, roughness: 0.45 });
+  for (const dy of [0.95, 1.48]) {
+    const tRing = new THREE.Mesh(new THREE.TorusGeometry(CROWN_OUTER_R + 0.55, 0.08, 10, 96), trussMat);
+    tRing.rotation.x = Math.PI / 2;
+    tRing.position.y = CROWN_Y + dy;
+    group.add(tRing);
+  }
+
+  const headGeo = new THREE.CylinderGeometry(0.11, 0.14, 0.34, 10);
+  const lensGeo = new THREE.CircleGeometry(0.11, 10);
+  const lensMat = new THREE.MeshBasicMaterial({ color: 0xffe4ad, side: THREE.DoubleSide });
+  const spotCount = 28;
+  const instHeads = new THREE.InstancedMesh(headGeo, trussMat, spotCount);
+  const instLenses = new THREE.InstancedMesh(lensGeo, lensMat, spotCount);
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < spotCount; i++) {
+    const a = (i / spotCount) * Math.PI * 2;
+    const rr = CROWN_OUTER_R + 0.52;
+    dummy.position.set(Math.cos(a) * rr, CROWN_Y + 0.72, Math.sin(a) * rr);
+    dummy.lookAt(0, STAGE_Y, 0);
+    dummy.rotateX(Math.PI / 2);
+    dummy.updateMatrix();
+    instHeads.setMatrixAt(i, dummy.matrix);
+    dummy.translateY(0.18);
+    dummy.rotateX(Math.PI / 2);
+    dummy.updateMatrix();
+    instLenses.setMatrixAt(i, dummy.matrix);
+  }
+  group.add(instHeads, instLenses);
+
+  // Volumetric Golden Spotlight Beams (Central God-Ray + Angled Perimeter Beams from Ref1!)
+  beamGroup = new THREE.Group();
+  const beamShaderMat = (colorHex, opacity) =>
+    new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new THREE.Color(colorHex) },
+        uOpacity: { value: opacity },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vNormal;
+        varying vec3 vViewDir;
+        void main() {
+          vUv = uv;
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          vNormal = normalize(normalMatrix * normal);
+          vViewDir = normalize(-mv.xyz);
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        varying vec2 vUv;
+        varying vec3 vNormal;
+        varying vec3 vViewDir;
+        void main() {
+          float edge = pow(abs(dot(vNormal, vViewDir)), 1.65);
+          float vFade = smoothstep(0.0, 0.22, vUv.y) * pow(vUv.y, 0.85) * smoothstep(1.0, 0.86, vUv.y);
+          float alpha = edge * vFade * uOpacity;
+          gl_FragColor = vec4(uColor, alpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+
+  // Central golden god-ray shaft pouring down through bronze-drum crown opening
+  const centralBeam = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.15, 3.65, CROWN_Y - STAGE_Y + 0.4, 48, 1, true),
+    beamShaderMat(0xffc872, 0.22)
+  );
+  centralBeam.position.y = (CROWN_Y + STAGE_Y) * 0.5 + 0.15;
+  beamGroup.add(centralBeam);
+
+  // Inner brighter core shaft
+  const innerBeam = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.15, 2.05, CROWN_Y - STAGE_Y + 0.4, 36, 1, true),
+    beamShaderMat(0xffe0a6, 0.16)
+  );
+  innerBeam.position.y = (CROWN_Y + STAGE_Y) * 0.5 + 0.15;
+  beamGroup.add(innerBeam);
+
+  // 8 angled golden-amber perimeter beams fanning INWARD from upper ring truss toward stage (Ref1 signature!)
+  // Rotate -PI/2 around X maps local -Y (beam shaft) onto +Z so Object3D.lookAt(target) aims directly at stage!
+  const sideBeamGeo = new THREE.CylinderGeometry(0.15, 1.75, 14.5, 24, 1, true);
+  sideBeamGeo.translate(0, -7.25, 0);
+  sideBeamGeo.rotateX(-Math.PI / 2);
+  const sideBeamMat = beamShaderMat(0xffbe5e, 0.15);
+  const housingMat = new THREE.MeshStandardMaterial({ color: 0x181516, metalness: 0.75, roughness: 0.4 });
+  const housingGeo = new THREE.CylinderGeometry(0.14, 0.18, 0.42, 10);
+  housingGeo.rotateX(-Math.PI / 2);
+  const sideBeamAngles = [-155, -138, -120, -60, -42, -25, 28, 152];
+  for (const deg of sideBeamAngles) {
+    const a = THREE.MathUtils.degToRad(deg);
+    const origin = new THREE.Vector3(Math.cos(a) * 16.4, 11.45, Math.sin(a) * 16.4);
+    const target = new THREE.Vector3(Math.cos(a) * 2.2, STAGE_Y + 0.35, Math.sin(a) * 2.2);
+    const bMesh = new THREE.Mesh(sideBeamGeo, sideBeamMat);
+    bMesh.position.copy(origin);
+    bMesh.lookAt(target);
+    beamGroup.add(bMesh);
+
+    const fix = new THREE.Mesh(housingGeo, housingMat);
+    fix.position.copy(origin);
+    fix.lookAt(target);
+    beamGroup.add(fix);
+  }
+
+  group.add(beamGroup);
+  scene.add(group);
+}
+
+// ---------------------------------------------------------------------------
+// 8. Ceiling Crimson-Red Small Ethnic Lantern Matrix (108 lanterns matching Ref2!)
+// ---------------------------------------------------------------------------
+let lanternMat;
+let lanternHaloMat;
+const lanternRoot = new THREE.Group();
+
+function buildCeilingCrimsonLanterns() {
+  // Concentric radial matrix cleanly framing the central bronze-drum crown across the dark ceiling
+  const rings = [
+    { r: 8.2, count: 20, y: 11.45 },
+    { r: 10.4, count: 24, y: 11.68 },
+    { r: 12.7, count: 30, y: 11.95 },
+    { r: 15.1, count: 34, y: 12.22 },
+  ];
+
+  // Sculpted flat-round ethnic drum lantern profile (Ref2 signature small flat glowing red lanterns!)
+  const lanPts = [
+    new THREE.Vector2(0.0, 0.28),
+    new THREE.Vector2(0.18, 0.27),
+    new THREE.Vector2(0.34, 0.20),
+    new THREE.Vector2(0.43, 0.06),
+    new THREE.Vector2(0.42, -0.08),
+    new THREE.Vector2(0.32, -0.21),
+    new THREE.Vector2(0.18, -0.26),
+    new THREE.Vector2(0.0, -0.25),
+  ];
+  const lanGeo = new THREE.LatheGeometry(lanPts, 20);
+  // Flip V so 0=top cap, 1=bottom bright amber opening
+  const uv = lanGeo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) {
+    uv.setY(i, 1.0 - uv.getY(i));
+  }
+  uv.needsUpdate = true;
+
+  lanternMat = new THREE.MeshStandardMaterial({
+    map: texLantern,
+    emissiveMap: texLantern,
+    emissive: new THREE.Color(0xcf1510),
+    emissiveIntensity: 1.28,
+    roughness: 0.48,
+    metalness: 0.08,
+  });
+
+  const cordGeo = new THREE.CylinderGeometry(0.015, 0.015, 2.2, 6);
+  const cordMat = new THREE.MeshBasicMaterial({ color: 0x261816 });
+
+  const positions = [];
+  for (let ri = 0; ri < rings.length; ri++) {
+    const ring = rings[ri];
+    const phase = (ri % 2) * (Math.PI / ring.count);
+    for (let i = 0; i < ring.count; i++) {
+      const a = (i / ring.count) * Math.PI * 2 + phase;
+      const lx = Math.cos(a) * ring.r;
+      const lz = Math.sin(a) * ring.r;
+      const ly = ring.y + Math.sin(i * 1.7 + ri) * 0.12;
+      positions.push(new THREE.Vector3(lx, ly, lz));
+    }
+  }
+
+  const instLan = new THREE.InstancedMesh(lanGeo, lanternMat, positions.length);
+  const instCord = new THREE.InstancedMesh(cordGeo, cordMat, positions.length);
+  const dummy = new THREE.Object3D();
+  const haloPos = new Float32Array(positions.length * 3);
+
+  positions.forEach((p, idx) => {
+    dummy.position.copy(p);
+    dummy.rotation.set(0, idx * 0.45, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    instLan.setMatrixAt(idx, dummy.matrix);
+
+    dummy.position.set(p.x, p.y + 1.32, p.z);
+    dummy.rotation.set(0, 0, 0);
+    dummy.updateMatrix();
+    instCord.setMatrixAt(idx, dummy.matrix);
+
+    haloPos[idx * 3] = p.x;
+    haloPos[idx * 3 + 1] = p.y - 0.06;
+    haloPos[idx * 3 + 2] = p.z;
+  });
+
+  lanternRoot.add(instLan, instCord);
+
+  // Soft warm crimson-red glow halo around every lantern (gives that unmistakable Ref2 glow!)
+  const haloGeo = new THREE.BufferGeometry();
+  haloGeo.setAttribute("position", new THREE.BufferAttribute(haloPos, 3));
+  lanternHaloMat = new THREE.PointsMaterial({
+    map: texGlow,
+    color: 0xe61c14,
+    size: 2.15,
+    transparent: true,
+    opacity: 0.42,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    sizeAttenuation: true,
+  });
+  lanternRoot.add(new THREE.Points(haloGeo, lanternHaloMat));
+  scene.add(lanternRoot);
+  return positions.length;
+}
+
+// Build complete theater
+buildHallShell();
+buildCurvedLedScreen();
+buildCentralStage();
+buildWaterMoatAndMist();
+buildWalkways();
+const arenaStats = buildBanquetArena();
+buildCeilingCrownAndBeams();
+const lanternCount = buildCeilingCrimsonLanterns();
+
+// ---------------------------------------------------------------------------
+// Interactive State, Camera Transitions & Lighting Modes
+// ---------------------------------------------------------------------------
+const state = {
+  liftRaised: false,
+  mistOn: true,
+  autoOrbit: false,
+  lightModeIdx: 0, // 0: 红金开场 (default Ref2+Ref1), 1: 暗场聚焦, 2: 全厅勘察
+};
+const LIGHT_MODES = [
+  {
+    name: "灯光：红金开场",
+    exposure: 1.12,
+    hemi: 0.72,
+    spot: 220,
+    crimson: 28,
+    seatFill: 14,
+    inspect: 0.0,
+    lanternEmissive: 1.28,
+    lanternHalo: 0.42,
+    hotpotGlow: 0.82,
+    beamVis: true,
+    waterCrimson: 1.0,
   },
-  setCam: (name) => {
-    const p = getPreset(name);
-    if (!p) return;
+  {
+    name: "灯光：暗场演出",
+    exposure: 0.96,
+    hemi: 0.34,
+    spot: 280,
+    crimson: 13,
+    seatFill: 5,
+    inspect: 0.0,
+    lanternEmissive: 0.72,
+    lanternHalo: 0.24,
+    hotpotGlow: 0.45,
+    beamVis: true,
+    waterCrimson: 0.55,
+  },
+  {
+    name: "灯光：全厅勘察",
+    exposure: 1.36,
+    hemi: 1.85,
+    spot: 190,
+    crimson: 22,
+    seatFill: 42,
+    inspect: 1.45,
+    lanternEmissive: 1.35,
+    lanternHalo: 0.34,
+    hotpotGlow: 0.65,
+    beamVis: false,
+    waterCrimson: 0.75,
+  },
+];
+
+function applyLightMode(idx) {
+  state.lightModeIdx = idx % LIGHT_MODES.length;
+  const m = LIGHT_MODES[state.lightModeIdx];
+  renderer.toneMappingExposure = m.exposure;
+  hemiLight.intensity = m.hemi;
+  centerSpot.intensity = m.spot;
+  crimsonLights.forEach((l) => (l.intensity = m.crimson));
+  seatFillLights.forEach((l) => (l.intensity = m.seatFill));
+  inspectLight.intensity = m.inspect;
+  lanternMat.emissiveIntensity = m.lanternEmissive;
+  lanternHaloMat.opacity = m.lanternHalo;
+  hotpotGlowMat.opacity = m.hotpotGlow;
+  beamGroup.visible = m.beamVis;
+  waterUniforms.uCrimsonBoost.value = m.waterCrimson;
+  const btn = document.getElementById("btn-mode");
+  if (btn) btn.textContent = m.name;
+}
+
+// Smooth camera tween
+let camTween = null;
+function flyToPreset(name, instant = false) {
+  const p = getPreset(name);
+  document.querySelectorAll("#cam-row .chip").forEach((el) => {
+    el.classList.toggle("active", el.dataset.cam === name);
+  });
+  if (instant) {
     camTween = null;
     camera.position.copy(p.pos);
     controls.target.copy(p.target);
     controls.update();
-    document.querySelectorAll(".cam-btn[data-cam]").forEach((b) => b.classList.toggle("active", b.dataset.cam === name));
-  },
-  setClean: (on) => {
-    document.body.classList.toggle("clean-mode", !!on);
-    document.getElementById("btn-clean").textContent = on ? "显示操控" : "纯净观演";
-  },
-  stepFrame: (pos, target, gP, wP, aP, lP, shP, sP, t) => {
-    camTween = null; state.autoOrbit = false;
-    state.gauzeP = gP; state.wireP = wP; state.armsP = aP; state.liftsP = lP; state.shadowP = shP; state.southP = sP;
-    camera.position.set(pos[0], pos[1], pos[2]);
-    controls.target.set(target[0], target[1], target[2]);
+    return;
+  }
+  camTween = {
+    t: 0,
+    dur: 0.85,
+    p0: camera.position.clone(),
+    t0: controls.target.clone(),
+    p1: p.pos.clone(),
+    t1: p.target.clone(),
+  };
+}
+
+// Wire UI
+document.querySelectorAll("#cam-row .chip").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.autoOrbit = false;
+    document.getElementById("btn-orbit").classList.remove("active");
+    flyToPreset(btn.dataset.cam);
+  });
+});
+
+document.getElementById("btn-lift").addEventListener("click", (e) => {
+  state.liftRaised = !state.liftRaised;
+  e.currentTarget.classList.toggle("active", state.liftRaised);
+  e.currentTarget.textContent = state.liftRaised ? "中央台降回" : "中央台升起";
+});
+
+document.getElementById("btn-mist").addEventListener("click", (e) => {
+  state.mistOn = !state.mistOn;
+  e.currentTarget.classList.toggle("active", state.mistOn);
+  mistGroup.visible = state.mistOn;
+});
+
+document.getElementById("btn-mode").addEventListener("click", () => {
+  applyLightMode(state.lightModeIdx + 1);
+});
+
+document.getElementById("btn-orbit").addEventListener("click", (e) => {
+  state.autoOrbit = !state.autoOrbit;
+  e.currentTarget.classList.toggle("active", state.autoOrbit);
+});
+
+document.getElementById("btn-clean").addEventListener("click", (e) => {
+  const clean = document.body.classList.toggle("clean-mode");
+  e.currentTarget.textContent = clean ? "显示界面" : "隐藏界面";
+});
+
+controls.addEventListener("start", () => {
+  camTween = null;
+  if (state.autoOrbit) {
+    state.autoOrbit = false;
+    document.getElementById("btn-orbit").classList.remove("active");
+  }
+});
+
+// Resize
+window.addEventListener("resize", () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.fov = isPortrait() ? 66 : 52;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// Debug / Automated Visual Verification Hook
+window.__THEATER_DEBUG__ = {
+  stats: { ...arenaStats, lanternCount },
+  setPreset: (name) => flyToPreset(name, true),
+  setCamera: (px, py, pz, tx, ty, tz) => {
+    camTween = null;
+    camera.position.set(px, py, pz);
+    controls.target.set(tx, ty, tz);
     controls.update();
-    gauzeSys.update(gP, t); wireSys.update(wP, t); armsSys.update(aP, t); liftsSys.update(lP, t); shadowSys.update(shP, t);
-    southSys.update(sP, t, Math.max(gP, wP, aP) * 0.48);
-    renderer.render(scene, camera);
   },
-  camera, controls, splats, state,
+  setState: (opts = {}) => {
+    if (typeof opts.liftRaised === "boolean") {
+      state.liftRaised = opts.liftRaised;
+      liftGroup.position.y = STAGE_Y + (state.liftRaised ? 1.42 : 0.34);
+      const b = document.getElementById("btn-lift");
+      b.classList.toggle("active", state.liftRaised);
+      b.textContent = state.liftRaised ? "中央台降回" : "中央台升起";
+    }
+    if (typeof opts.mistOn === "boolean") {
+      state.mistOn = opts.mistOn;
+      mistGroup.visible = state.mistOn;
+      document.getElementById("btn-mist").classList.toggle("active", state.mistOn);
+    }
+    if (typeof opts.lightModeIdx === "number") {
+      applyLightMode(opts.lightModeIdx);
+    }
+    if (typeof opts.clean === "boolean") {
+      document.body.classList.toggle("clean-mode", opts.clean);
+      document.getElementById("btn-clean").textContent = opts.clean ? "显示界面" : "隐藏界面";
+    }
+  },
+  renderOnce: () => renderer.render(scene, camera),
 };
+
+// ---------------------------------------------------------------------------
+// Animation Loop
+// ---------------------------------------------------------------------------
+const clock = new THREE.Clock();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const elapsed = clock.elapsedTime;
+
+  waterUniforms.uTime.value = elapsed;
+
+  // Smooth central lift interpolation
+  const targetLiftY = STAGE_Y + (state.liftRaised ? 1.42 : 0.34);
+  liftGroup.position.y += (targetLiftY - liftGroup.position.y) * Math.min(1, dt * 4.5);
+
+  // Subtle mist drift around the circular water moat
+  if (state.mistOn) {
+    for (let i = 0; i < mistSprites.length; i++) {
+      const m = mistSprites[i];
+      const ang = m.baseAngle + elapsed * m.speed;
+      m.sprite.position.x = Math.cos(ang) * m.radius;
+      m.sprite.position.z = Math.sin(ang) * m.radius;
+      m.sprite.position.y = m.baseY + Math.sin(elapsed * 0.7 + m.bobPhase) * 0.06;
+    }
+  }
+
+  // Camera smooth fly-to
+  if (camTween) {
+    camTween.t = Math.min(1, camTween.t + dt / camTween.dur);
+    const e = 1 - Math.pow(1 - camTween.t, 3);
+    camera.position.lerpVectors(camTween.p0, camTween.p1, e);
+    controls.target.lerpVectors(camTween.t0, camTween.t1, e);
+    if (camTween.t >= 1) camTween = null;
+  }
+
+  // Gentle auto-orbit
+  if (state.autoOrbit) {
+    const offset = camera.position.clone().sub(controls.target);
+    offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), dt * 0.16);
+    camera.position.copy(controls.target).add(offset);
+  }
+
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+animate();
