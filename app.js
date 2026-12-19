@@ -102,8 +102,8 @@ function getPreset(name) {
       target: new THREE.Vector3(0, 1.25, -0.4),
     },
     rig: {
-      pos: new THREE.Vector3(5.6, p ? 5.85 : 5.25, p ? 11.8 : 9.8),
-      target: new THREE.Vector3(0, 6.25, -0.2),
+      pos: new THREE.Vector3(4.6, p ? 5.7 : 5.15, p ? 10.6 : 8.8),
+      target: new THREE.Vector3(0, 6.15, -0.1),
     },
     seat: {
       pos: new THREE.Vector3(-9.6, 2.65, 7.8),
@@ -1286,16 +1286,16 @@ function buildCeilingCrimsonLanterns() {
 }
 
 // ---------------------------------------------------------------------------
-// 9. Overhead Aerial Silk & Flying-Wire Rigging System (绸吊威亚装置)
-//    Anchored inside central bronze-drum crown skylight well (R < 2.93m, Y = 10.75..13.78m)
-//    - Fixed gunmetal steel dual-chord ring truss + cross I-beams + 360 deg motorized monorail
-//    - Master central CNC hoist hub + 4 flanking track trolleys (45/135/225/315 deg to keep LED text clear)
-//    - Gleaming steel wire ropes + brushed-gold aerial flying hoop + 5 pairs (10 strands) animated crimson-gold silks
+// 9. Single-Point Overhead Aerial Silk Rigging System (单根定点威亚·双幅绸吊装置)
+//    Anchored strictly inside central bronze-drum crown skylight well (R < 2.93m, Y = 10.75..13.78m)
+//    - Fixed gunmetal steel dual-chord ring truss + orthogonal cross I-beams + central CNC single-point hoist
+//    - Single vertical high-tensile steel flying wire + ball-bearing rotary swivel + Rescue-8 silk bell (NO hoop!)
+//    - Two paired lush crimson-gold aerial silk strands rigged together on the single fixed-point wire rig
 // ---------------------------------------------------------------------------
 const RIG_MODES = [
-  { name: "绸吊：演出展开", deploy: 1.0, silkVis: 1.0, spinSpeed: 0.0, wireDropDeep: false },
-  { name: "绸吊：飞旋演艺", deploy: 1.0, silkVis: 1.0, spinSpeed: 0.56, wireDropDeep: false },
-  { name: "威亚：仅看钢丝", deploy: 1.0, silkVis: 0.0, spinSpeed: 0.22, wireDropDeep: true },
+  { name: "绸吊：演出垂展", deploy: 1.0, silkVis: 1.0, spinSpeed: 0.0, wireDropDeep: false },
+  { name: "绸吊：升降旋飞", deploy: 1.0, silkVis: 1.0, spinSpeed: 0.92, wireDropDeep: false },
+  { name: "威亚：仅看定点", deploy: 1.0, silkVis: 0.0, spinSpeed: 0.18, wireDropDeep: true },
   { name: "威亚：顶冠收起", deploy: 0.0, silkVis: 0.0, spinSpeed: 0.0, wireDropDeep: false },
 ];
 
@@ -1304,17 +1304,15 @@ const rigState = {
   deploy: 1.0,
   silkAmt: 1.0,
   wireDeep: 0.0,
-  carouselAngle: 0.0,
   centerSpin: 0.0,
   spinVel: 0.0,
 };
 
 let rigWorkLight;
-let rigSilkHeroMat;
-let rigSilkRingMat;
+let rigSilkMat;
 let rigSystem = null;
 
-function createSilkClothTexture(isHero) {
+function createSilkClothTexture() {
   const w = 256;
   const h = 512;
   const canvas = document.createElement("canvas");
@@ -1322,22 +1320,14 @@ function createSilkClothTexture(isHero) {
   canvas.height = h;
   const ctx = canvas.getContext("2d");
 
-  // Rich theatrical crimson-vermilion velvet-silk vertical drape gradient (never washes out orange)
+  // Sumptuous theatrical crimson-vermilion velvet-silk vertical drape gradient
   const grad = ctx.createLinearGradient(0, 0, 0, h);
-  if (isHero) {
-    grad.addColorStop(0.0, "#54070b");
-    grad.addColorStop(0.14, "#960e12");
-    grad.addColorStop(0.44, "#be1716");
-    grad.addColorStop(0.76, "#9e1012");
-    grad.addColorStop(0.94, "#740a0e");
-    grad.addColorStop(1.0, "#4c0609");
-  } else {
-    grad.addColorStop(0.0, "#4a060b");
-    grad.addColorStop(0.18, "#840d13");
-    grad.addColorStop(0.50, "#a81416");
-    grad.addColorStop(0.82, "#800c11");
-    grad.addColorStop(1.0, "#46060a");
-  }
+  grad.addColorStop(0.0, "#50060a");
+  grad.addColorStop(0.14, "#980e12");
+  grad.addColorStop(0.45, "#c41817");
+  grad.addColorStop(0.76, "#a01113");
+  grad.addColorStop(0.94, "#740a0e");
+  grad.addColorStop(1.0, "#4a0609");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
 
@@ -1349,7 +1339,7 @@ function createSilkClothTexture(isHero) {
       Math.sin(u * Math.PI * 11.0 + 1.1) * 0.28 +
       Math.cos(u * Math.PI * 2.0) * 0.20;
     if (pleat > 0) {
-      ctx.fillStyle = `rgba(255, 168, 138, ${(pleat * (isHero ? 0.13 : 0.10)).toFixed(3)})`;
+      ctx.fillStyle = `rgba(255, 168, 138, ${(pleat * 0.13).toFixed(3)})`;
       ctx.fillRect(x, 0, 1, h);
     } else {
       ctx.fillStyle = `rgba(22, 2, 4, ${(-pleat * 0.30).toFixed(3)})`;
@@ -1363,8 +1353,8 @@ function createSilkClothTexture(isHero) {
     ctx.fillRect(0, y, w, 1);
   }
 
-  // Refined delicate antique-bronze gold hairline trim along both silk edges (never garish thick yellow)
-  const borderW = isHero ? 5 : 4;
+  // Delicate antique-bronze gold hairline border along both silk edges
+  const borderW = 4;
   const goldGrad = ctx.createLinearGradient(0, 0, 0, h);
   goldGrad.addColorStop(0.0, "#7c5622");
   goldGrad.addColorStop(0.35, "#cfa04e");
@@ -1387,7 +1377,7 @@ function createSilkClothTexture(isHero) {
   return tex;
 }
 
-function createSilkStrand(mat, widthSegs = 6, heightSegs = 36) {
+function createSilkStrand(mat, widthSegs = 8, heightSegs = 44) {
   const cols = widthSegs + 1;
   const rows = heightSegs + 1;
   const positions = new Float32Array(cols * rows * 3);
@@ -1432,56 +1422,46 @@ function updateSilkStrandGeometry(strand, cfg, elapsed, silkAmt, spinStrength) {
   for (let r = 0; r <= heightSegs; r++) {
     const t = r / heightSegs;
     const easeDrop = Math.pow(t, 1.35);
-    const tailEase = Math.pow(t, 2.25);
+    const tailEase = Math.pow(t, 2.2);
 
-    // Gathered tight inside top metal swivel bell, billowing gracefully wide through mid-body, softly tapered hem
-    const flare = 0.14 + 0.86 * Math.pow(Math.sin(Math.min(1, t * 1.18) * Math.PI * 0.5), 0.85);
-    const hemTaper = 1.0 - 0.34 * Math.pow(Math.max(0, (t - 0.82) / 0.18), 1.6);
+    // Tightly knotted inside the single overhead Figure-8 silk bell, opening lushly downward
+    const flare = 0.11 + 0.89 * Math.pow(Math.sin(Math.min(1, t * 1.15) * Math.PI * 0.5), 0.82);
+    const hemTaper = 1.0 - 0.30 * Math.pow(Math.max(0, (t - 0.84) / 0.16), 1.6);
     const widthProfile = cfg.baseWidth * flare * hemTaper;
 
     const y = -t * len;
 
-    // Natural gravity-draped separation + organic flowing S-wave cloth ripples (stronger billow while spinning!)
-    const billowBoost = 1.0 + spinStrength * 1.45;
-    const sepBase = cfg.sideSign * cfg.pairSpread * Math.pow(t, 0.72);
-    const wave1 = Math.sin(t * 5.2 - elapsed * 1.75 + cfg.phase) * (0.06 + 0.19 * easeDrop) * billowBoost;
-    const wave2 = Math.cos(t * 8.4 - elapsed * 2.35 + cfg.phase * 1.6) * (0.03 + 0.09 * tailEase) * billowBoost;
-    const crossWave =
-      Math.sin(t * 4.2 - elapsed * 1.45 + cfg.phase + cfg.sideSign * 1.2) * (0.05 + 0.15 * easeDrop) * billowBoost;
+    // Two paired silk ribbons hanging side-by-side from ONE single point, gently undulating & parting naturally
+    const billowBoost = 1.0 + spinStrength * 1.35;
+    const naturalSep = cfg.sideSign * (cfg.pairSpread * Math.pow(t, 0.88) + spinStrength * 0.92 * tailEase);
+    const trailSpiral = -cfg.sideSign * spinStrength * 0.78 * tailEase;
 
-    // Smooth catenary centrifugal sweep when spinning (stays vertical near top, whips gracefully outward at lower half!)
-    const radialKick = cfg.isRing ? spinStrength * (1.42 * tailEase + 0.14 * Math.sin(t * Math.PI * 1.6) * easeDrop) : 0.0;
-    const trailKick = cfg.isRing ? -spinStrength * (1.18 * tailEase + 0.20 * Math.pow(t, 1.5)) : 0.0;
+    const waveX = Math.sin(t * 4.8 - elapsed * 1.65 + cfg.phase) * (0.055 + 0.17 * easeDrop) * billowBoost;
+    const waveZ = Math.cos(t * 5.6 - elapsed * 1.95 + cfg.phase * 1.4) * (0.045 + 0.14 * easeDrop) * billowBoost;
 
-    // Center hero strands drape softly behind/flanking the golden hoop instead of forming a stiff oval arch
-    const cx = cfg.isRing
-      ? radialKick + wave1 * 0.62 + cfg.sideSign * 0.06 * easeDrop
-      : sepBase + wave1 * 0.92;
-    const cz = cfg.isRing
-      ? sepBase + trailKick + crossWave
-      : cfg.zOffset * Math.min(1, t * 2.8) + wave2 + crossWave * 0.75;
+    const cx = naturalSep + waveX;
+    const cz = cfg.zOffset * Math.min(1, t * 2.2) + trailSpiral + waveZ;
 
-    // Gentle cloth ribbon twist so wide crimson silk faces remain lushly visible from front & 3/4 views
+    // Supple helical silk drape twist so rich pleated crimson faces catch spotlight from every 360 deg seat
     const twist =
       cfg.baseTwist +
       t * cfg.twistTurns +
-      Math.sin(elapsed * 0.95 + cfg.phase + t * 2.8) * 0.28 * easeDrop +
-      spinStrength * 0.65 * tailEase;
+      Math.sin(elapsed * 0.9 + cfg.phase + t * 2.5) * 0.26 * easeDrop +
+      cfg.sideSign * spinStrength * 0.72 * tailEase;
     const ct = Math.cos(twist);
     const st = Math.sin(twist);
 
     for (let c = 0; c <= widthSegs; c++) {
       const u = (c / widthSegs) * 2.0 - 1.0; // -1 .. +1 across silk width
       const halfSpan = u * widthProfile * 0.5;
-      // Rich sculpted 3D cloth drapery pleats across width
+      // Volumetric multi-pleat silk drape cross-section (soft curved drapery folds, never flat paper!)
       const pleatDepth =
-        (Math.sin(u * Math.PI * 1.8 + t * 2.6 + cfg.phase) * 0.062 + (1.0 - u * u) * 0.036) *
-        (0.20 + 0.80 * easeDrop);
+        (Math.sin(u * Math.PI * 2.0 + t * 2.4 + cfg.phase) * 0.068 + (1.0 - u * u) * 0.042) *
+        (0.18 + 0.82 * easeDrop);
 
       const vx = cx + halfSpan * ct - pleatDepth * st;
       const vz = cz + halfSpan * st + pleatDepth * ct;
-      // Soft diagonal flowing silk hem tail (eliminates harsh flat scissor-cut bottom!)
-      const hemFlow = (u * cfg.sideSign * 0.18 + Math.sin(u * Math.PI) * 0.04) * Math.pow(t, 3.2);
+      const hemFlow = (u * cfg.sideSign * 0.19 + Math.sin(u * Math.PI) * 0.04) * Math.pow(t, 3.0);
       const vy = y + hemFlow;
       pos.setXYZ(r * cols + c, vx, vy, vz);
     }
@@ -1494,14 +1474,10 @@ function buildAerialRiggingSystem() {
   const root = new THREE.Group();
 
   const RIG_TRUSS_R = 2.42;
-  const RIG_TRACK_R = 2.22;
   const TRUSS_LOW_Y = 11.42;
   const TRUSS_HIGH_Y = 12.16;
-  const TRACK_Y = 11.02;
   const HUB_EXIT_Y = 10.78;
-  const TROLLEY_EXIT_Y = 10.74;
 
-  // Materials matching dark-theater precision stage rigging + bronze-drum gold accents
   const steelDarkMat = new THREE.MeshStandardMaterial({
     color: 0x26252a,
     metalness: 0.86,
@@ -1512,7 +1488,7 @@ function buildAerialRiggingSystem() {
     metalness: 0.88,
     roughness: 0.28,
   });
-  const trackBronzeMat = new THREE.MeshStandardMaterial({
+  const bronzeTrimMat = new THREE.MeshStandardMaterial({
     color: 0xb98a42,
     metalness: 0.88,
     roughness: 0.26,
@@ -1531,43 +1507,33 @@ function buildAerialRiggingSystem() {
     metalness: 0.95,
     roughness: 0.16,
     emissive: new THREE.Color(0x526070),
-    emissiveIntensity: 0.45,
+    emissiveIntensity: 0.48,
   });
   const ledAmberMat = new THREE.MeshBasicMaterial({ color: 0xffb84a });
   const ledRedMat = new THREE.MeshBasicMaterial({ color: 0xff3b2f });
 
-  const texSilkHero = createSilkClothTexture(true);
-  const texSilkRing = createSilkClothTexture(false);
-  rigSilkHeroMat = new THREE.MeshStandardMaterial({
-    map: texSilkHero,
+  const texSilk = createSilkClothTexture();
+  rigSilkMat = new THREE.MeshStandardMaterial({
+    map: texSilk,
     roughness: 0.62,
     metalness: 0.03,
     emissive: new THREE.Color(0x7c0b0b),
-    emissiveMap: texSilkHero,
+    emissiveMap: texSilk,
     emissiveIntensity: 0.48,
     side: THREE.DoubleSide,
   });
-  rigSilkRingMat = new THREE.MeshStandardMaterial({
-    map: texSilkRing,
-    roughness: 0.66,
-    metalness: 0.03,
-    emissive: new THREE.Color(0x680a0b),
-    emissiveMap: texSilkRing,
-    emissiveIntensity: 0.42,
-    side: THREE.DoubleSide,
-  });
 
-  // Dedicated subtle crown-well worklight so overhead trusses, winches & steel wires read cleanly
-  rigWorkLight = new THREE.PointLight(0xffcf88, 18, 11.5, 1.45);
+  // Subtle crown-well worklight so overhead steel truss, CNC winch & single steel wire read cleanly
+  rigWorkLight = new THREE.PointLight(0xffcf88, 19, 11.5, 1.45);
   rigWorkLight.position.set(0, 11.25, 0);
   root.add(rigWorkLight);
 
   // -------------------------------------------------------------------------
-  // A. Fixed Overhead Circular Truss, Cross I-Beams, Roof Hangers & Monorail
+  // A. Fixed Overhead Circular Support Truss, Cross I-Beams & Single-Point CNC Winch
   // -------------------------------------------------------------------------
   const fixedGroup = new THREE.Group();
 
-  // Dual-chord circular box-truss ring inside crown skylight well
+  // Dual-chord circular structural steel support truss anchored inside crown skylight well
   for (const ty of [TRUSS_LOW_Y, TRUSS_HIGH_Y]) {
     const chord = new THREE.Mesh(new THREE.TorusGeometry(RIG_TRUSS_R, 0.062, 12, 72), steelDarkMat);
     chord.rotation.x = Math.PI / 2;
@@ -1610,71 +1576,47 @@ function buildAerialRiggingSystem() {
     fixedGroup.add(brace);
   }
 
-  // Orthogonal Cross Bridge Steel I-Beams supporting the central master hoist hub
+  // Orthogonal Cross Bridge Steel I-Beams carrying the single central fixed-point CNC winch
   for (const rotY of [0, Math.PI * 0.5]) {
     const beamGrp = new THREE.Group();
-    const web = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.34, RIG_TRUSS_R * 2.02), steelDarkMat);
-    const topFlange = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.045, RIG_TRUSS_R * 2.02), steelBrushedMat);
-    topFlange.position.y = 0.17;
-    const botFlange = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.045, RIG_TRUSS_R * 2.02), steelBrushedMat);
-    botFlange.position.y = -0.17;
+    const web = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.36, RIG_TRUSS_R * 2.02), steelDarkMat);
+    const topFlange = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.048, RIG_TRUSS_R * 2.02), steelBrushedMat);
+    topFlange.position.y = 0.18;
+    const botFlange = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.048, RIG_TRUSS_R * 2.02), steelBrushedMat);
+    botFlange.position.y = -0.18;
     beamGrp.add(web, topFlange, botFlange);
     beamGrp.position.y = 11.78;
     beamGrp.rotation.y = rotY;
     fixedGroup.add(beamGrp);
   }
 
-  // 360-degree Circular Motorized Monorail Track (R = 2.04m, Y = 11.02m) hung cleanly beneath truss
-  const railMain = new THREE.Mesh(new THREE.TorusGeometry(RIG_TRACK_R, 0.055, 12, 84), steelBrushedMat);
-  railMain.rotation.x = Math.PI / 2;
-  railMain.position.y = TRACK_Y + 0.04;
-  fixedGroup.add(railMain);
-
-  const railLowerFlange = new THREE.Mesh(new THREE.TorusGeometry(RIG_TRACK_R, 0.048, 12, 84), trackBronzeMat);
-  railLowerFlange.rotation.x = Math.PI / 2;
-  railLowerFlange.position.y = TRACK_Y - 0.045;
-  fixedGroup.add(railLowerFlange);
-
-  // 12 radial rail suspension brackets tying monorail solidly to circular truss
-  const bracketLen = Math.hypot(RIG_TRUSS_R - RIG_TRACK_R, TRUSS_LOW_Y - (TRACK_Y + 0.06));
-  const bracketGeo = new THREE.CylinderGeometry(0.026, 0.026, bracketLen, 8);
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    const pTop = new THREE.Vector3(Math.cos(a) * RIG_TRUSS_R, TRUSS_LOW_Y, Math.sin(a) * RIG_TRUSS_R);
-    const pBot = new THREE.Vector3(Math.cos(a) * RIG_TRACK_R, TRACK_Y + 0.06, Math.sin(a) * RIG_TRACK_R);
-    const br = new THREE.Mesh(bracketGeo, steelDarkMat);
-    br.position.copy(pTop).add(pBot).multiplyScalar(0.5);
-    br.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), pTop.clone().sub(pBot).normalize());
-    fixedGroup.add(br);
-  }
-
-  // Central Master High-Speed CNC Winch Hub (mounted directly under cross-beam intersection)
+  // Central Single-Point High-Speed CNC Aerial Winch Hub (mounted directly under cross-beam center)
   const hubGroup = new THREE.Group();
   hubGroup.position.y = 11.34;
-  const hubPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.62, 0.14, 24), steelDarkMat);
+  const hubPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.74, 0.66, 0.14, 28), steelDarkMat);
   hubPlate.position.y = 0.24;
   hubGroup.add(hubPlate);
 
-  const hubCore = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.34, 0.42, 24), steelBrushedMat);
+  const hubCore = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.36, 0.44, 28), steelBrushedMat);
   hubGroup.add(hubCore);
 
-  // Twin side-mounted CNC hoist winch drums with metallic steel wire spools
-  for (const sx of [-0.46, 0.46]) {
-    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.34, 16), wireSteelMat);
+  // Side-mounted CNC servo winch drums with metallic steel wire spools & motor end-caps
+  for (const sx of [-0.48, 0.48]) {
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.36, 18), wireSteelMat);
     drum.rotation.z = Math.PI / 2;
     drum.position.set(sx, 0.04, 0);
     hubGroup.add(drum);
-    const motorCap = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.14, 14), steelDarkMat);
+    const motorCap = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.20, 0.15, 16), steelDarkMat);
     motorCap.rotation.z = Math.PI / 2;
     motorCap.position.set(sx * 1.48, 0.04, 0);
     hubGroup.add(motorCap);
   }
 
-  // Bottom antique-gold bronze fairlead collar & rotary swivel housing exiting at HUB_EXIT_Y = 10.78
-  const hubFairlead = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.16, 0.28, 24), goldHardwareMat);
-  hubFairlead.position.y = -0.34;
+  // Bottom antique-gold bronze cable fairlead nozzle exiting cleanly at HUB_EXIT_Y = 10.78
+  const hubFairlead = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.14, 0.30, 24), goldHardwareMat);
+  hubFairlead.position.y = -0.35;
   hubGroup.add(hubFairlead);
-  const hubRing = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.032, 10, 32), trackBronzeMat);
+  const hubRing = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.032, 10, 32), bronzeTrimMat);
   hubRing.rotation.x = Math.PI / 2;
   hubRing.position.y = -0.22;
   hubGroup.add(hubRing);
@@ -1683,155 +1625,70 @@ function buildAerialRiggingSystem() {
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
     const led = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 8), i % 2 === 0 ? ledAmberMat : ledRedMat);
-    led.position.set(Math.cos(a) * 0.44, -0.10, Math.sin(a) * 0.44);
+    led.position.set(Math.cos(a) * 0.46, -0.10, Math.sin(a) * 0.46);
     hubGroup.add(led);
   }
   fixedGroup.add(hubGroup);
   root.add(fixedGroup);
 
   // -------------------------------------------------------------------------
-  // B. Central Dynamic Wire-Rig, Hero Double-Strand Silk & Aerial Flying Hoop
+  // B. Single Vertical Fixed-Point Steel Wire + Swivel + Rescue-8 Silk Bell + Two Paired Silks
   // -------------------------------------------------------------------------
-  const centerWireGeo = new THREE.CylinderGeometry(0.015, 0.015, 1.0, 8);
-  const centerWireL = new THREE.Mesh(centerWireGeo, wireSteelMat);
-  const centerWireR = new THREE.Mesh(centerWireGeo, wireSteelMat);
-  centerWireL.frustumCulled = false;
-  centerWireR.frustumCulled = false;
-  root.add(centerWireL, centerWireR);
+  const mainWire = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 1.0, 10), wireSteelMat);
+  mainWire.frustumCulled = false;
+  root.add(mainWire);
 
   const centerRigGroup = new THREE.Group();
-  // Heavy-duty rotary swivel + antique-gold Rescue-8 / Silk Bell knot collar
-  const swivelTopBar = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.055, 0.07), steelBrushedMat);
-  swivelTopBar.position.y = 0.12;
-  const swivelBody = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.11, 0.22, 18), goldHardwareMat);
-  const swivelBellRing = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.032, 12, 28), goldHardwareMat);
-  swivelBellRing.position.y = -0.14;
-  centerRigGroup.add(swivelTopBar, swivelBody, swivelBellRing);
 
-  // Paired central hero crimson-gold aerial silks anchored inside the swivel bell
-  const centerStrands = [];
+  // Authentic single-point aerial silk rigging hardware stack:
+  // 1) Steel cable thimble + D-shackle -> 2) Ball-bearing rotary swivel -> 3) Rescue-8 / Silk Bell knot ring
+  const shacklePin = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.11, 12), steelBrushedMat);
+  shacklePin.position.y = 0.24;
+  const topShackle = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.018, 10, 20), steelBrushedMat);
+  topShackle.position.y = 0.17;
+  const swivelHousing = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.095, 0.20, 20), goldHardwareMat);
+  swivelHousing.position.y = 0.03;
+  const swivelCollar = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.018, 10, 24), bronzeTrimMat);
+  swivelCollar.rotation.x = Math.PI / 2;
+  swivelCollar.position.y = -0.02;
+  // Classic Figure-8 / Rescue-8 Aerial Silk Bell where BOTH silk tails loop together
+  const bellUpperLoop = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.024, 10, 24), goldHardwareMat);
+  bellUpperLoop.position.y = -0.11;
+  bellUpperLoop.rotation.y = Math.PI / 2;
+  const bellMainRing = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.034, 12, 32), goldHardwareMat);
+  bellMainRing.position.y = -0.25;
+  // Gathered crimson silk hitch wrap visibly tying both strands right onto the Figure-8 bell!
+  const silkKnotWrap = new THREE.Mesh(
+    new THREE.TorusGeometry(0.145, 0.056, 12, 24, Math.PI * 1.15),
+    rigSilkMat
+  );
+  silkKnotWrap.position.y = -0.25;
+  silkKnotWrap.rotation.z = Math.PI * 0.92;
+  centerRigGroup.add(shacklePin, topShackle, swivelHousing, swivelCollar, bellUpperLoop, bellMainRing, silkKnotWrap);
+
+  // Two lush paired crimson-gold silk ribbons sharing this ONE single fixed-point rigging hardware!
+  const silkStrands = [];
   for (let s = 0; s < 2; s++) {
     const sideSign = s === 0 ? -1 : 1;
-    const st = createSilkStrand(rigSilkHeroMat, 6, 40);
-    st.mesh.position.y = -0.14;
+    const st = createSilkStrand(rigSilkMat, 8, 44);
+    st.mesh.position.set(sideSign * 0.04, -0.34, 0);
     centerRigGroup.add(st.mesh);
-    centerStrands.push({
+    silkStrands.push({
       strand: st,
       cfg: {
-        isRing: false,
         sideSign,
-        length: 7.25,
-        baseWidth: 0.54,
-        pairSpread: 0.34,
-        zOffset: -0.16 * sideSign,
-        baseTwist: sideSign * 0.18,
-        twistTurns: sideSign * 0.72,
-        phase: s * 2.4,
+        length: 7.45,
+        baseWidth: 0.62,
+        pairSpread: 0.28,
+        zOffset: -0.10 * sideSign,
+        baseTwist: sideSign * 0.16,
+        twistTurns: sideSign * 0.78,
+        phase: s * 2.5,
       },
     });
   }
-
-  // Central Aerial Flying Hoop / Wire Rig (brushed-gold circular Lyra suspended on twin steel V-bridle wires)
-  const hoopRigGroup = new THREE.Group();
-  const HOOP_R = 0.62;
-  const hoopTorus = new THREE.Mesh(new THREE.TorusGeometry(HOOP_R, 0.034, 14, 48), goldHardwareMat);
-  const hoopAccent = new THREE.Mesh(new THREE.TorusGeometry(HOOP_R - 0.055, 0.012, 8, 48), trackBronzeMat);
-  const hoopTopClamp = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.14, 12), steelBrushedMat);
-  hoopTopClamp.position.y = HOOP_R + 0.04;
-  hoopRigGroup.add(hoopTorus, hoopAccent, hoopTopClamp);
-
-  // Twin slender steel wire stays connecting center swivel down to the flying hoop
-  const hoopWireL = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 1.0, 8), wireSteelMat);
-  const hoopWireR = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 1.0, 8), wireSteelMat);
-  hoopWireL.frustumCulled = false;
-  hoopWireR.frustumCulled = false;
-  centerRigGroup.add(hoopWireL, hoopWireR, hoopRigGroup);
   root.add(centerRigGroup);
 
-  // -------------------------------------------------------------------------
-  // C. 4-Point Circular Monorail Motorized Trolleys + Wire Ropes + Ring Silks
-  //    Placed at 45 / 135 / 225 / 315 deg -> frames center stage without blocking rear LED lettering!
-  // -------------------------------------------------------------------------
-  const trackCarousel = new THREE.Group();
-  const ringUnits = [];
-  const trolleyAngles = [
-    Math.PI * 0.25,
-    Math.PI * 0.75,
-    Math.PI * 1.25,
-    Math.PI * 1.75,
-  ];
-
-  for (let i = 0; i < trolleyAngles.length; i++) {
-    const baseAngle = trolleyAngles[i];
-    const unitGrp = new THREE.Group();
-    unitGrp.rotation.y = -baseAngle; // Local +X points radially outward along (cos(a), sin(a))!
-
-    // Motorized servo trolley riding the R = 2.04m circular monorail
-    const bogie = new THREE.Group();
-    bogie.position.set(RIG_TRACK_R, TRACK_Y, 0);
-
-    const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.42), steelDarkMat);
-    const winchDrum = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, 0.26, 14), wireSteelMat);
-    winchDrum.rotation.z = Math.PI / 2;
-    winchDrum.position.set(0.08, -0.02, 0);
-    const sheave = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.12, 14), goldHardwareMat);
-    sheave.position.set(0, -0.22, 0);
-    const wheel1 = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.08, 12), steelBrushedMat);
-    wheel1.rotation.x = Math.PI / 2;
-    wheel1.position.set(0, 0.10, 0.14);
-    const wheel2 = wheel1.clone();
-    wheel2.position.z = -0.14;
-    const statusDot = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), ledAmberMat);
-    statusDot.position.set(0.17, -0.04, 0.14);
-
-    bogie.add(chassis, winchDrum, sheave, wheel1, wheel2, statusDot);
-    unitGrp.add(bogie);
-
-    // Crisp vertical steel wire rope descending from trolley sheave (TROLLEY_EXIT_Y = 10.74)
-    const wireMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 1.0, 8), wireSteelMat);
-    wireMesh.frustumCulled = false;
-    unitGrp.add(wireMesh);
-
-    // Descending aerial swivel + silk bell + quick-release carabiner shackle
-    const dropGrp = new THREE.Group();
-    dropGrp.position.set(RIG_TRACK_R, 9.55, 0);
-    const dSwivel = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.18, 14), goldHardwareMat);
-    const dBell = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.025, 10, 22), goldHardwareMat);
-    dBell.position.y = -0.11;
-    const dShackle = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.018, 8, 18), steelBrushedMat);
-    dShackle.position.y = -0.20;
-    dShackle.rotation.y = Math.PI / 2;
-    dropGrp.add(dSwivel, dBell, dShackle);
-
-    // Paired accompanying double-strand aerial silks
-    const strands = [];
-    for (let s = 0; s < 2; s++) {
-      const sideSign = s === 0 ? -1 : 1;
-      const st = createSilkStrand(rigSilkRingMat, 6, 40);
-      st.mesh.position.y = -0.12;
-      dropGrp.add(st.mesh);
-      strands.push({
-        strand: st,
-        cfg: {
-          isRing: true,
-          sideSign,
-          length: 6.95,
-          baseWidth: 0.40,
-          pairSpread: 0.22,
-          zOffset: 0.0,
-          baseTwist: sideSign * 0.22 + i * 0.35,
-          twistTurns: sideSign * 0.78,
-          phase: i * 1.55 + s * 2.2,
-        },
-      });
-    }
-
-    unitGrp.add(dropGrp);
-    trackCarousel.add(unitGrp);
-    ringUnits.push({ unitGrp, wireMesh, dropGrp, strands });
-  }
-
-  root.add(trackCarousel);
   scene.add(root);
 
   function updateRigVisuals(elapsed, dt, snapImmediate = false) {
@@ -1843,104 +1700,48 @@ function buildAerialRiggingSystem() {
     rigState.spinVel += (targetMode.spinSpeed - rigState.spinVel) * (snapImmediate ? 1.0 : Math.min(1.0, dt * 2.6));
 
     if (!snapImmediate) {
-      rigState.carouselAngle += rigState.spinVel * dt;
-      rigState.centerSpin += (rigState.spinVel * 0.72 + (rigState.deploy > 0.5 ? 0.08 : 0.0)) * dt;
+      rigState.centerSpin += (rigState.spinVel + (rigState.deploy > 0.5 ? 0.06 : 0.0)) * dt;
     }
 
     const deploy = rigState.deploy;
     const silkAmt = rigState.silkAmt * deploy;
-    const spinStrength = Math.min(1.0, rigState.spinVel / 0.56);
+    const spinStrength = Math.min(1.0, rigState.spinVel / 0.92);
 
-    trackCarousel.rotation.y = rigState.carouselAngle;
-
-    // Smart lift-stage clearance: automatically raise central silk bottom when bronze lift rises
+    // Smart lift-stage clearance: automatically raise silk tail when central bronze drum lift rises
     const liftRaiseRatio = THREE.MathUtils.clamp((liftGroup.position.y - (STAGE_Y + 0.34)) / 1.08, 0, 1);
 
-    // Center swivel altitude: tucked at 10.74m when stowed, drops to 9.20m deployed (or 8.75m in wire-only)
-    const centerBob = deploy * spinStrength * Math.sin(elapsed * 1.35) * 0.26;
-    const centerSwivelY = THREE.MathUtils.lerp(
-      HUB_EXIT_Y - 0.02,
-      9.20 - rigState.wireDeep * 0.45 + centerBob,
-      deploy
-    );
+    // Single-point wire elevation:
+    // - Deployed static: swivel hangs at Y = 9.20m (1.58m crisp visible steel flying wire below crown hub!)
+    // - Spinning flight: dynamic vertical hoist oscillation (+/- 0.72m!) demonstrating motorized single-point fly-rig
+    // - Wire-only inspection: drops swivel all the way down to Y = 4.65m to verify full vertical wire travel
+    // - Stowed: retracts cleanly up inside crown skylight well (Y = 10.76m)
+    const flyBob = deploy * spinStrength * Math.sin(elapsed * 1.15) * 0.72;
+    const targetSwivelY = THREE.MathUtils.lerp(9.20 + liftRaiseRatio * 0.42 + flyBob, 4.65, rigState.wireDeep);
+    const centerSwivelY = THREE.MathUtils.lerp(HUB_EXIT_Y + 0.02, targetSwivelY, deploy);
     centerRigGroup.position.y = centerSwivelY;
     centerRigGroup.rotation.y = rigState.centerSpin;
 
-    // Update twin center steel wire ropes between HUB_EXIT_Y and centerSwivelY
-    const cWireLen = Math.max(0.02, HUB_EXIT_Y - (centerSwivelY + 0.12));
-    const cWireMidY = (HUB_EXIT_Y + centerSwivelY + 0.12) * 0.5;
-    const showCenterWires = deploy > 0.03;
-    centerWireL.visible = showCenterWires;
-    centerWireR.visible = showCenterWires;
-    if (showCenterWires) {
-      const cosS = Math.cos(rigState.centerSpin) * 0.07;
-      const sinS = Math.sin(rigState.centerSpin) * 0.07;
-      centerWireL.scale.set(1, cWireLen, 1);
-      centerWireL.position.set(-cosS, cWireMidY, sinS);
-      centerWireR.scale.set(1, cWireLen, 1);
-      centerWireR.position.set(cosS, cWireMidY, -sinS);
+    // Update single vertical steel wire rope cleanly from HUB_EXIT_Y down to shacklePin top (centerSwivelY + 0.24)
+    const wireBotY = centerSwivelY + 0.24;
+    const wireLen = Math.max(0.02, HUB_EXIT_Y - wireBotY);
+    const showWire = deploy > 0.03 && HUB_EXIT_Y - wireBotY > 0.03;
+    mainWire.visible = showWire;
+    if (showWire) {
+      mainWire.scale.set(1, wireLen, 1);
+      mainWire.position.set(0, (HUB_EXIT_Y + wireBotY) * 0.5, 0);
     }
-    centerRigGroup.visible = deploy > 0.02;
 
-    // Update central hero double-strand aerial silks
-    const heroDynamicLen = 7.25 - liftRaiseRatio * 1.15;
+    centerRigGroup.visible = deploy > 0.02;
     const showSilk = silkAmt > 0.03;
-    for (const item of centerStrands) {
+    silkKnotWrap.visible = showSilk;
+
+    // Two paired aerial silks hanging from the single overhead Rescue-8 bell
+    const dynamicLen = 7.45 - liftRaiseRatio * 0.75;
+    for (const item of silkStrands) {
       item.strand.mesh.visible = showSilk;
       if (showSilk) {
-        item.cfg.length = heroDynamicLen;
+        item.cfg.length = dynamicLen;
         updateSilkStrandGeometry(item.strand, item.cfg, elapsed, silkAmt, spinStrength);
-      }
-    }
-
-    // Central brushed-gold aerial flying hoop suspended below swivel on twin V-bridle steel cables
-    const hoopWorldY = THREE.MathUtils.lerp(
-      HUB_EXIT_Y + 0.02,
-      4.55 + liftRaiseRatio * 0.82 + Math.sin(elapsed * 1.15) * (0.12 + 0.32 * spinStrength),
-      deploy
-    );
-    const hoopLocalY = hoopWorldY - centerSwivelY;
-    hoopRigGroup.visible = deploy > 0.04;
-    hoopRigGroup.position.y = hoopLocalY;
-    hoopRigGroup.scale.setScalar(0.25 + 0.75 * deploy);
-
-    const hoopWireTopY = -0.12;
-    const hoopWireBotY = hoopLocalY + HOOP_R * (0.25 + 0.75 * deploy);
-    const showHoopWires = deploy > 0.05 && hoopWireTopY - hoopWireBotY > 0.05;
-    hoopWireL.visible = showHoopWires;
-    hoopWireR.visible = showHoopWires;
-    if (showHoopWires) {
-      for (const [wireObj, sx] of [[hoopWireL, -1], [hoopWireR, 1]]) {
-        const pTop = new THREE.Vector3(sx * 0.09, hoopWireTopY, 0);
-        const pBot = new THREE.Vector3(sx * 0.03, hoopWireBotY, 0);
-        const vec = pTop.clone().sub(pBot);
-        wireObj.position.copy(pTop).add(pBot).multiplyScalar(0.5);
-        wireObj.scale.set(1, vec.length(), 1);
-        wireObj.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), vec.normalize());
-      }
-    }
-
-    // Update 4 circular-track trolleys, steel wire ropes & flanking aerial silks
-    for (let i = 0; i < ringUnits.length; i++) {
-      const u = ringUnits[i];
-      const phaseBob = Math.sin(elapsed * 1.2 + i * 1.57) * (0.08 + 0.24 * spinStrength) * deploy;
-      const targetSwivelY = THREE.MathUtils.lerp(9.55, 4.35 + (i % 2) * 0.65, rigState.wireDeep);
-      const swivelY = THREE.MathUtils.lerp(TROLLEY_EXIT_Y - 0.02, targetSwivelY + phaseBob, deploy);
-      u.dropGrp.position.y = swivelY;
-      u.dropGrp.visible = deploy > 0.02;
-
-      const wLen = Math.max(0.02, TROLLEY_EXIT_Y - (swivelY + 0.09));
-      u.wireMesh.visible = deploy > 0.03;
-      if (u.wireMesh.visible) {
-        u.wireMesh.scale.set(1, wLen, 1);
-        u.wireMesh.position.set(RIG_TRACK_R, (TROLLEY_EXIT_Y + swivelY + 0.09) * 0.5, 0);
-      }
-
-      for (const item of u.strands) {
-        item.strand.mesh.visible = showSilk;
-        if (showSilk) {
-          updateSilkStrandGeometry(item.strand, item.cfg, elapsed, silkAmt, spinStrength);
-        }
       }
     }
   }
@@ -1950,10 +1751,9 @@ function buildAerialRiggingSystem() {
   return {
     update: updateRigVisuals,
     stats: {
-      rigPoints: 5,
-      silkStrands: 10,
+      rigPoints: 1,
+      silkStrands: 2,
       trussRadius: RIG_TRUSS_R,
-      trackRadius: RIG_TRACK_R,
     },
   };
 }
@@ -2040,9 +1840,8 @@ function applyLightMode(idx) {
   if (rigWorkLight) {
     rigWorkLight.intensity = state.lightModeIdx === 2 ? 36 : state.lightModeIdx === 1 ? 13 : 19;
   }
-  if (rigSilkHeroMat && rigSilkRingMat) {
-    rigSilkHeroMat.emissiveIntensity = state.lightModeIdx === 2 ? 0.22 : state.lightModeIdx === 1 ? 0.60 : 0.48;
-    rigSilkRingMat.emissiveIntensity = state.lightModeIdx === 2 ? 0.18 : state.lightModeIdx === 1 ? 0.52 : 0.42;
+  if (rigSilkMat) {
+    rigSilkMat.emissiveIntensity = state.lightModeIdx === 2 ? 0.22 : state.lightModeIdx === 1 ? 0.60 : 0.48;
   }
   const btn = document.getElementById("btn-mode");
   if (btn) btn.textContent = m.name;
@@ -2163,8 +1962,7 @@ window.__THEATER_DEBUG__ = {
       applyRigMode(opts.rigModeIdx, true);
     }
     if (typeof opts.rigAngle === "number") {
-      rigState.carouselAngle = opts.rigAngle;
-      rigState.centerSpin = opts.rigAngle * 0.72;
+      rigState.centerSpin = opts.rigAngle;
     }
     if (rigSystem && (typeof opts.rigModeIdx === "number" || typeof opts.liftRaised === "boolean" || typeof opts.rigTime === "number")) {
       rigSystem.update(typeof opts.rigTime === "number" ? opts.rigTime : 1.25, 0.016, true);
