@@ -546,6 +546,7 @@ function buildCentralStage() {
 // 4. Circular Reflective Water Moat (Custom GLSL Shader) + Low-Lying Mist (雾森)
 // ---------------------------------------------------------------------------
 let waterUniforms;
+let mistCarpetUniforms;
 let mistGroup;
 const mistSprites = [];
 
@@ -643,37 +644,218 @@ function buildWaterMoatAndMist() {
   moatRimLight.position.y = 0.52;
   scene.add(moatRimLight);
 
-  // Low-lying White Mist (雾森) drifting softly in wispy bands so dark reflective crimson-gold water shines through!
+  // Procedural high-detail billowing dry-ice cloud puff texture (replaces smooth flat radial blob!)
+  function createBillowyMistTex() {
+    const s = 256;
+    const c = document.createElement("canvas");
+    c.width = s;
+    c.height = s;
+    const ctx = c.getContext("2d");
+    ctx.clearRect(0, 0, s, s);
+    // Multi-lobe organic cumulus dry-ice cloud puffs with soft outer wisp falloff
+    const lobes = [
+      [128, 134, 86, 0.52],
+      [88, 138, 66, 0.44],
+      [168, 140, 64, 0.44],
+      [108, 108, 58, 0.40],
+      [152, 112, 54, 0.38],
+      [64, 152, 46, 0.30],
+      [194, 150, 48, 0.30],
+      [128, 154, 72, 0.36],
+      [96, 124, 42, 0.32],
+      [162, 126, 40, 0.32],
+    ];
+    for (const [cx, cy, rad, alpha] of lobes) {
+      const g = ctx.createRadialGradient(cx, cy, rad * 0.08, cx, cy, rad);
+      g.addColorStop(0.0, `rgba(255, 250, 246, ${alpha})`);
+      g.addColorStop(0.45, `rgba(244, 236, 234, ${(alpha * 0.62).toFixed(3)})`);
+      g.addColorStop(0.78, `rgba(222, 212, 216, ${(alpha * 0.18).toFixed(3)})`);
+      g.addColorStop(1.0, "rgba(210, 200, 208, 0.0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+  const texCloudPuff = createBillowyMistTex();
+
+  // Dense 3-Layer Theatrical Dry-Ice Stage Mist (高对比度翻涌舞台浓雾系统):
+  // Layer 1: Dual-height curled-fBM cloud-sea shaders strictly below deck height (Y = 0.16 / 0.34m) so walkways stay crisp!
+  // Layer 2: Multi-lobe billowing 3D dry-ice cloud puffs rolling around the moat & spilling gently off stage/bridge rims
   mistGroup = new THREE.Group();
-  const count = isMobile ? 44 : 64;
-  for (let i = 0; i < count; i++) {
-    const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.18;
-    // Cluster softly near inner stage edge and outer moat curb, leaving middle water reflections open!
-    const nearInner = i % 2 === 0;
-    const radius = nearInner
-      ? MOAT_INNER_R + 0.38 + Math.random() * 1.05
-      : MOAT_OUTER_R - 0.35 - Math.random() * 0.95;
-    const mat = new THREE.SpriteMaterial({
-      map: texMist,
-      color: i % 3 === 0 ? 0xf2c8be : 0xdde0e6,
+  mistCarpetUniforms = {
+    uTime: { value: 0 },
+    uDensity: { value: 1.0 },
+    uWarmBoost: { value: 1.0 },
+  };
+
+  const makeMistCarpetMat = (layerIdx) =>
+    new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: mistCarpetUniforms.uTime,
+        uDensity: mistCarpetUniforms.uDensity,
+        uWarmBoost: mistCarpetUniforms.uWarmBoost,
+        uLayer: { value: layerIdx },
+      },
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uDensity;
+        uniform float uWarmBoost;
+        uniform float uLayer;
+        varying vec3 vWorldPos;
+
+        float hash21(vec2 p) {
+          p = fract(p * vec2(127.1, 311.7));
+          p += dot(p, p + 34.53);
+          return fract(p.x * p.y);
+        }
+        float vnoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          float a = hash21(i);
+          float b = hash21(i + vec2(1.0, 0.0));
+          float c = hash21(i + vec2(0.0, 1.0));
+          float d = hash21(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+        }
+        float fbm(vec2 p) {
+          float v = 0.0;
+          float amp = 0.54;
+          for (int i = 0; i < 5; i++) {
+            v += amp * vnoise(p);
+            p = mat2(0.80, -0.60, 0.60, 0.80) * p * 2.05;
+            amp *= 0.48;
+          }
+          return v;
+        }
+
+        void main() {
+          vec2 p = vWorldPos.xz;
+          float r = length(p);
+
+          // Domain-warped swirling dry-ice cloud billows (high contrast crests + moody water valleys!)
+          float rotDir = (uLayer < 0.5) ? 1.0 : -1.35;
+          float rotAng = uTime * 0.05 * rotDir;
+          mat2 rot = mat2(cos(rotAng), -sin(rotAng), sin(rotAng), cos(rotAng));
+          vec2 q = rot * (p * (uLayer < 0.5 ? 0.52 : 0.72));
+
+          vec2 warp = vec2(
+            fbm(q + vec2(uTime * 0.05, 1.7)),
+            fbm(q + vec2(-2.3, -uTime * 0.06))
+          );
+          float rawCloud = fbm(q + warp * 1.45 + vec2(uTime * 0.04 * rotDir, 0.0));
+          float billow = smoothstep(0.28, 0.82, rawCloud);
+          float crest = pow(billow, 1.25);
+
+          // Feathered ring edge inside the water basin
+          float innerFade = smoothstep(5.78, 6.26, r);
+          float outerFade = 1.0 - smoothstep(8.62, 9.22, r);
+          float bandMask = innerFade * outerFade;
+
+          // Dramatic theatrical cloud lighting: moody warm-shadowed cloud base -> luminous amber-cream rolling crests!
+          float innerLight = exp(-max(r - 5.85, 0.0) * 0.95);
+          float outerRim = smoothstep(8.25, 9.12, r);
+          vec3 shadowFog = vec3(0.32, 0.24, 0.26); // dark moody crimson-slate cloud trough
+          vec3 litFog = vec3(0.92, 0.87, 0.84);    // bright creamy dry-ice cloud crest
+          vec3 col = mix(shadowFog, litFog, smoothstep(0.10, 0.85, billow));
+          col = mix(col, vec3(1.00, 0.82, 0.54), innerLight * (0.35 + 0.45 * crest) * uWarmBoost);
+          col += vec3(0.26, 0.05, 0.04) * (1.0 - innerLight) * (0.25 + 0.45 * billow) * uWarmBoost;
+          col = mix(col, vec3(0.95, 0.80, 0.64), outerRim * 0.30 * billow);
+
+          float baseAlpha = (uLayer < 0.5) ? 0.84 : 0.62;
+          float alpha = clamp(bandMask * (0.14 + 0.86 * crest) * baseAlpha * uDensity, 0.0, 0.86);
+          if (alpha < 0.01) discard;
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
       transparent: true,
-      opacity: 0.085 + Math.random() * 0.075,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+
+  const mistCarpetLow = new THREE.Mesh(
+    new THREE.RingGeometry(MOAT_INNER_R - 0.12, MOAT_OUTER_R + 0.12, 128, 16),
+    makeMistCarpetMat(0.0)
+  );
+  mistCarpetLow.rotation.x = -Math.PI / 2;
+  mistCarpetLow.position.y = 0.16;
+  mistCarpetLow.renderOrder = 2;
+  mistGroup.add(mistCarpetLow);
+
+  const mistCarpetMid = new THREE.Mesh(
+    new THREE.RingGeometry(MOAT_INNER_R - 0.06, MOAT_OUTER_R + 0.08, 112, 12),
+    makeMistCarpetMat(1.0)
+  );
+  mistCarpetMid.rotation.x = -Math.PI / 2;
+  mistCarpetMid.position.y = 0.34;
+  mistCarpetMid.renderOrder = 2;
+  mistGroup.add(mistCarpetMid);
+
+  // Layer 2: Sculpted 3D billowing dry-ice cloud banks clustered naturally in rolling puffs around the water ring
+  const count = isMobile ? 84 : 124;
+  for (let i = 0; i < count; i++) {
+    // Organic clumping so mist reads as rolling dry-ice cloud clusters instead of a flat uniform band
+    const baseA = (i / count) * Math.PI * 2;
+    const clumpShift = Math.sin(baseA * 5.0) * 0.09 + (Math.random() - 0.5) * 0.18;
+    const angle = baseA + clumpShift;
+    const band = i % 3;
+    let radius, baseY, scale, tint, op;
+    if (band === 0) {
+      // Inner stage-rim overflowing dry-ice surge catching golden drum-lip glow
+      radius = MOAT_INNER_R + 0.12 + Math.random() * 0.88;
+      baseY = 0.34 + Math.random() * 0.34;
+      scale = 1.95 + Math.random() * 1.35;
+      tint = i % 2 === 0 ? 0xfce1be : 0xf0dcd4;
+      op = 0.32 + Math.random() * 0.18;
+    } else if (band === 1) {
+      // Mid-moat tall rolling cloud billows with dramatic warm/crimson highlights
+      radius = MOAT_INNER_R + 1.05 + Math.random() * 1.35;
+      baseY = 0.28 + Math.random() * 0.42;
+      scale = 2.35 + Math.random() * 1.55;
+      tint = i % 3 === 0 ? 0xf2cfc8 : i % 3 === 1 ? 0xebe8ed : 0xf6dfd0;
+      op = 0.34 + Math.random() * 0.20;
+    } else {
+      // Outer curb mist-nozzle jets puffing softly inward over the water moat
+      radius = MOAT_OUTER_R - 0.82 + Math.random() * 0.72;
+      baseY = 0.32 + Math.random() * 0.36;
+      scale = 2.05 + Math.random() * 1.30;
+      tint = i % 2 === 0 ? 0xf4d6c8 : 0xe5dfe4;
+      op = 0.30 + Math.random() * 0.18;
+    }
+    const mat = new THREE.SpriteMaterial({
+      map: texCloudPuff,
+      color: tint,
+      transparent: true,
+      opacity: op,
       depthWrite: false,
     });
     const sp = new THREE.Sprite(mat);
-    const scale = 1.9 + Math.random() * 1.45;
-    sp.scale.set(scale * 1.55, scale * 0.44, 1);
-    const baseY = 0.14 + Math.random() * 0.18;
+    sp.scale.set(scale * 1.48, scale * 0.66, 1);
     sp.position.set(Math.cos(angle) * radius, baseY, Math.sin(angle) * radius);
+    sp.renderOrder = 3;
     mistGroup.add(sp);
     mistSprites.push({
       sprite: sp,
       baseAngle: angle,
       radius,
       baseY,
-      speed: (0.016 + Math.random() * 0.018) * (i % 2 === 0 ? 1 : -1),
+      baseScaleX: scale * 1.48,
+      baseScaleY: scale * 0.66,
+      speed: (0.016 + Math.random() * 0.022) * (i % 2 === 0 ? 1 : -1),
       bobPhase: Math.random() * Math.PI * 2,
-      baseOpacity: mat.opacity,
+      baseOpacity: op,
     });
   }
   scene.add(mistGroup);
@@ -1775,9 +1957,31 @@ rigSystem = buildAerialRiggingSystem();
 const state = {
   liftRaised: false,
   mistOn: true,
+  mistModeIdx: 0, // 0: 雾森：浓雾 (default dense cloud sea), 1: 雾森：轻雾, 2: 雾森：关闭
   autoOrbit: false,
   lightModeIdx: 0, // 0: 红金开场 (default Ref2+Ref1), 1: 暗场聚焦, 2: 全厅勘察
 };
+const MIST_MODES = [
+  { name: "雾森：浓雾", visible: true, carpetDensity: 1.0, spriteMul: 1.0 },
+  { name: "雾森：轻雾", visible: true, carpetDensity: 0.36, spriteMul: 0.38 },
+  { name: "雾森：关闭", visible: false, carpetDensity: 0.0, spriteMul: 0.0 },
+];
+
+function applyMistMode(idx) {
+  state.mistModeIdx = ((idx % MIST_MODES.length) + MIST_MODES.length) % MIST_MODES.length;
+  const m = MIST_MODES[state.mistModeIdx];
+  state.mistOn = m.visible;
+  mistGroup.visible = m.visible;
+  if (mistCarpetUniforms) mistCarpetUniforms.uDensity.value = m.carpetDensity;
+  for (let i = 0; i < mistSprites.length; i++) {
+    mistSprites[i].sprite.material.opacity = mistSprites[i].baseOpacity * m.spriteMul;
+  }
+  const btn = document.getElementById("btn-mist");
+  if (btn) {
+    btn.textContent = m.name;
+    btn.classList.toggle("active", m.visible);
+  }
+}
 const LIGHT_MODES = [
   {
     name: "灯光：红金开场",
@@ -1837,6 +2041,9 @@ function applyLightMode(idx) {
   hotpotGlowMat.opacity = m.hotpotGlow;
   beamGroup.visible = m.beamVis;
   waterUniforms.uCrimsonBoost.value = m.waterCrimson;
+  if (mistCarpetUniforms) {
+    mistCarpetUniforms.uWarmBoost.value = state.lightModeIdx === 2 ? 0.55 : state.lightModeIdx === 1 ? 0.85 : 1.0;
+  }
   if (rigWorkLight) {
     rigWorkLight.intensity = state.lightModeIdx === 2 ? 36 : state.lightModeIdx === 1 ? 13 : 19;
   }
@@ -1903,10 +2110,8 @@ document.getElementById("btn-lift").addEventListener("click", (e) => {
   e.currentTarget.textContent = state.liftRaised ? "中央台降回" : "中央台升起";
 });
 
-document.getElementById("btn-mist").addEventListener("click", (e) => {
-  state.mistOn = !state.mistOn;
-  e.currentTarget.classList.toggle("active", state.mistOn);
-  mistGroup.visible = state.mistOn;
+document.getElementById("btn-mist").addEventListener("click", () => {
+  applyMistMode(state.mistModeIdx + 1);
 });
 
 document.getElementById("btn-mode").addEventListener("click", () => {
@@ -1967,10 +2172,10 @@ window.__THEATER_DEBUG__ = {
     if (rigSystem && (typeof opts.rigModeIdx === "number" || typeof opts.liftRaised === "boolean" || typeof opts.rigTime === "number")) {
       rigSystem.update(typeof opts.rigTime === "number" ? opts.rigTime : 1.25, 0.016, true);
     }
-    if (typeof opts.mistOn === "boolean") {
-      state.mistOn = opts.mistOn;
-      mistGroup.visible = state.mistOn;
-      document.getElementById("btn-mist").classList.toggle("active", state.mistOn);
+    if (typeof opts.mistModeIdx === "number") {
+      applyMistMode(opts.mistModeIdx);
+    } else if (typeof opts.mistOn === "boolean") {
+      applyMistMode(opts.mistOn ? 0 : 2);
     }
     if (typeof opts.lightModeIdx === "number") {
       applyLightMode(opts.lightModeIdx);
@@ -1994,6 +2199,7 @@ function animate() {
   const elapsed = clock.elapsedTime;
 
   waterUniforms.uTime.value = elapsed;
+  if (mistCarpetUniforms) mistCarpetUniforms.uTime.value = elapsed;
 
   // Smooth central lift interpolation
   const targetLiftY = STAGE_Y + (state.liftRaised ? 1.42 : 0.34);
@@ -2004,14 +2210,16 @@ function animate() {
     rigSystem.update(elapsed, dt, false);
   }
 
-  // Subtle mist drift around the circular water moat
+  // Flowing multi-tier mist drift & gentle cloud breathing around the circular water moat
   if (state.mistOn) {
     for (let i = 0; i < mistSprites.length; i++) {
       const m = mistSprites[i];
       const ang = m.baseAngle + elapsed * m.speed;
       m.sprite.position.x = Math.cos(ang) * m.radius;
       m.sprite.position.z = Math.sin(ang) * m.radius;
-      m.sprite.position.y = m.baseY + Math.sin(elapsed * 0.7 + m.bobPhase) * 0.06;
+      m.sprite.position.y = m.baseY + Math.sin(elapsed * 0.72 + m.bobPhase) * 0.09;
+      const pulse = 1.0 + Math.sin(elapsed * 0.55 + m.bobPhase * 1.3) * 0.07;
+      m.sprite.scale.set(m.baseScaleX * pulse, m.baseScaleY * (1.0 + (pulse - 1.0) * 1.25), 1);
     }
   }
 
