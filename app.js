@@ -165,39 +165,87 @@ function createTheaterEnvMap() {
 scene.environment = createTheaterEnvMap();
 
 // ---------------------------------------------------------------------------
-// Asset Loading with Clean Progress Bar
+// Resilient Auto-Retry Texture Loader (prevents dropped textures on mobile/China networks)
 // ---------------------------------------------------------------------------
-const manager = new THREE.LoadingManager();
-manager.onProgress = (_url, loaded, total) => {
-  const pct = Math.min(99, Math.round((loaded / Math.max(1, total)) * 100));
-  barFillEl.style.width = `${pct}%`;
-  loadPctEl.textContent = `加载场景贴图 ${pct}%`;
-};
-manager.onLoad = () => {
-  barFillEl.style.width = "100%";
-  loadPctEl.textContent = "场景就绪";
-  setTimeout(() => loaderEl.classList.add("hidden"), 220);
-  setTimeout(() => hintEl.classList.add("fade"), 4500);
-};
-
-const texLoader = new THREE.TextureLoader(manager);
 const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-function loadTex(file, srgb = true, wrapRepeat = false) {
-  const t = texLoader.load(`./assets/${file}?v=60`);
-  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = maxAniso;
-  if (wrapRepeat) {
-    t.wrapS = THREE.RepeatWrapping;
-    t.wrapT = THREE.RepeatWrapping;
+const textureJobs = [];
+const clonedTextures = [];
+let loadedTexCount = 0;
+
+function updateLoadProgress() {
+  const total = Math.max(1, textureJobs.length);
+  const pct = Math.min(100, Math.round((loadedTexCount / total) * 100));
+  barFillEl.style.width = `${pct}%`;
+  loadPctEl.textContent = loadedTexCount >= total ? "场景就绪" : `加载场景贴图 ${pct}%`;
+  if (loadedTexCount >= total) {
+    setTimeout(() => loaderEl.classList.add("hidden"), 180);
+    setTimeout(() => hintEl.classList.add("fade"), 4500);
   }
-  return t;
+}
+
+function loadTex(file, srgb = true, wrapRepeat = false) {
+  const tex = new THREE.Texture();
+  if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  if (wrapRepeat) {
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+  }
+  const job = { file, tex };
+  textureJobs.push(job);
+
+  const attemptLoad = (attempt) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      if (img.naturalWidth > 0) {
+        tex.image = img;
+        tex.needsUpdate = true;
+        // Sync any cloned walkway textures sharing this base texture
+        for (const c of clonedTextures) {
+          if (c.source === tex) {
+            c.clone.image = img;
+            c.clone.needsUpdate = true;
+          }
+        }
+        loadedTexCount += 1;
+        updateLoadProgress();
+      } else if (attempt < 5) {
+        setTimeout(() => attemptLoad(attempt + 1), 600 * attempt);
+      } else {
+        loadedTexCount += 1;
+        updateLoadProgress();
+      }
+    };
+    img.onerror = () => {
+      if (attempt < 5) {
+        setTimeout(() => attemptLoad(attempt + 1), 650 * attempt);
+      } else {
+        loadedTexCount += 1;
+        updateLoadProgress();
+      }
+    };
+    img.src = `./assets/${file}?v=61${attempt > 1 ? `&r=${attempt}_${Date.now()}` : ""}`;
+  };
+  attemptLoad(1);
+  return tex;
+}
+
+function cloneManagedTex(baseTex, repeatX, repeatY) {
+  const c = baseTex.clone();
+  c.repeat.set(repeatX, repeatY);
+  c.wrapS = THREE.RepeatWrapping;
+  c.wrapT = THREE.RepeatWrapping;
+  c.needsUpdate = true;
+  clonedTextures.push({ source: baseTex, clone: c });
+  return c;
 }
 
 const texLed = loadTex("tex_led_screen.jpg", true, false);
 const texStageAlbedo = loadTex("tex_stage_drum_albedo.jpg", true, false);
 const texStageBump = loadTex("tex_stage_drum_bump.jpg", false, false);
 const texCrownAlbedo = loadTex("tex_ceiling_crown_albedo.jpg", true, false);
-const texCrownBump = loadTex("tex_ceiling_crown_bump.jpg", false, false);
+const texCrownBump = texStageBump;
 const texWalkway = loadTex("tex_walkway_drum.jpg", true, true);
 const texWalkwayBump = loadTex("tex_walkway_bump.jpg", false, true);
 const texLantern = loadTex("tex_lantern.jpg", true, false);
@@ -637,12 +685,8 @@ function buildWalkways() {
   for (const w of WALKWAYS) {
     // Part A: Flat ornate bronze bridge over the water moat (R = 5.75 .. 9.40)
     const bridgeLen = 9.45 - 5.72;
-    const bridgeTex = texWalkway.clone();
-    bridgeTex.needsUpdate = true;
-    bridgeTex.repeat.set(1, bridgeLen / w.width * 0.75);
-    const bridgeBump = texWalkwayBump.clone();
-    bridgeBump.needsUpdate = true;
-    bridgeBump.repeat.copy(bridgeTex.repeat);
+    const bridgeTex = cloneManagedTex(texWalkway, 1, (bridgeLen / w.width) * 0.75);
+    const bridgeBump = cloneManagedTex(texWalkwayBump, 1, (bridgeLen / w.width) * 0.75);
 
     const bridgeMat = new THREE.MeshStandardMaterial({
       map: bridgeTex,
@@ -676,12 +720,8 @@ function buildWalkways() {
     const slopeHyp = Math.hypot(slopeLen, slopeRise);
     const slopePitch = Math.atan2(slopeRise, slopeLen);
 
-    const slopeTex = texWalkway.clone();
-    slopeTex.needsUpdate = true;
-    slopeTex.repeat.set(1, (slopeHyp / w.width) * 0.72);
-    const slopeBump = texWalkwayBump.clone();
-    slopeBump.needsUpdate = true;
-    slopeBump.repeat.copy(slopeTex.repeat);
+    const slopeTex = cloneManagedTex(texWalkway, 1, (slopeHyp / w.width) * 0.72);
+    const slopeBump = cloneManagedTex(texWalkwayBump, 1, (slopeHyp / w.width) * 0.72);
     const slopeMat = new THREE.MeshStandardMaterial({
       map: slopeTex,
       bumpMap: slopeBump,
@@ -1401,6 +1441,7 @@ window.addEventListener("resize", () => {
 // Debug / Automated Visual Verification Hook
 window.__THEATER_DEBUG__ = {
   stats: { ...arenaStats, lanternCount },
+  texturesReady: () => textureJobs.every((j) => Boolean(j.tex.image && j.tex.image.naturalWidth > 0)),
   setPreset: (name) => flyToPreset(name, true),
   setCamera: (px, py, pz, tx, ty, tz) => {
     camTween = null;
